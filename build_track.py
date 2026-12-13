@@ -380,6 +380,25 @@ def synth_sub(roots, kicks, bpm, bars, shift=0):
 
 
 # --------------------------------------------------------------------------- arrangement
+def sweep(y, kind, f0, f1, curve=1.0, block=512):
+    """Filtre a frequence de coupure variable (balayage logarithmique f0 -> f1)."""
+    from scipy.signal import sosfilt
+    n = y.shape[1]
+    out = np.empty_like(y)
+    zi = None
+    for i in range(0, n, block):
+        x = (i + block / 2) / n
+        f = f0 * (f1 / f0) ** (x ** curve)
+        f = min(max(f, 20), SR / 2 - 100)
+        sos = butter(2, f, btype=kind, fs=SR, output="sos")
+        if zi is None:
+            zi = np.zeros((sos.shape[0], y.shape[0], 2))
+        blk, zi_new = sosfilt(sos, y[:, i: i + block], axis=-1, zi=zi)  # zi : (sections, canaux, 2)
+        out[:, i: i + block] = blk
+        zi = zi_new
+    return out.astype(np.float32)
+
+
 def tile(loop, n):
     reps = int(np.ceil(n / loop.shape[1]))
     return np.tile(loop, (1, reps))[:, :n]
@@ -445,10 +464,18 @@ def main():
     ap.add_argument("--no-key-match", action="store_true")
     ap.add_argument("--exclude", action="append", default=[], help="mot-cle d'un fichier a ignorer")
     ap.add_argument("--tempo", action="append", default=[], help="forcer un tempo : mot-cle=BPM")
-    ap.add_argument("--bars", action="append", default=[], help="longueur de boucle : role=4|8|16 (main, hook, extra0...)")
+    ap.add_argument("--bars", action="append", default=[], help="longueur de boucle : mot-cle=4|8|16")
+    ap.add_argument("--start", action="append", default=[], help="debut de boucle dans l'original : mot-cle=secondes")
+    ap.add_argument("--loudest", action="append", default=[], help="mot-cle : prendre la phrase la plus forte (motif ponctuel)")
     args = ap.parse_args()
-    bars_pref = {"extra0": 4, "extra1": 8, "extra2": 4}
-    bars_pref.update({k: int(v) for k, v in (b.split("=") for b in args.bars)})
+    # Choix par defaut pour ce morceau (surchargeables en ligne de commande)
+    bars_kw = {"d.r.e": 4, "c.r.e.a.m": 4, "ego": 8, "worst": 2}
+    start_kw = {"d.r.e": 0.04}          # riff de piano de l'intro de Still D.R.E. (avant la batterie)
+    loud_kw = {"worst"}                 # phrases de synthe espacees : on prend la plus forte
+    bars_kw.update({k.lower(): int(v) for k, v in (b.rsplit("=", 1) for b in args.bars)})
+    start_kw.update({k.lower(): float(v) for k, v in (b.rsplit("=", 1) for b in args.start)})
+    loud_kw |= {k.lower() for k in args.loudest}
+    kw_get = lambda d, p: next((v for k, v in d.items() if k in p.name.lower()), None)
 
     bpm = args.bpm
     out = Path(args.out)
@@ -519,7 +546,22 @@ def main():
     for role, p in roles:
         st = data[p]["stems"]
         musical = st["other"] + st["vocals"] + 0.35 * filt(st["bass"], "high", 140)
-        lp, t, bars = best_loop(musical, data[p]["downbeats"], bpm, prefer=bars_pref.get(role))
+        want_bars = kw_get(bars_kw, p)
+        t_start = kw_get(start_kw, p)
+        is_phrase = any(k in p.name.lower() for k in loud_kw)
+        if t_start is not None or is_phrase:
+            bars = want_bars or 4
+            n = int(round(bars * bar_seconds(bpm) * SR))
+            if t_start is not None:
+                t = t_start / data[p]["ratio"]
+            else:
+                db = [x for x in data[p]["downbeats"] if (x * SR + n) < musical.shape[1]]
+                t = max(db, key=lambda x: np.mean(musical[:, int(x * SR): int(x * SR) + n] ** 2))
+            s = int(round(t * SR))
+            lp = musical[:, s: s + n]
+            lp = fade(np.pad(lp, ((0, 0), (0, n - lp.shape[1]))), 3, 8 if not is_phrase else 60)
+        else:
+            lp, t, bars = best_loop(musical, data[p]["downbeats"], bpm, prefer=want_bars)
         s, n = int(round(t * SR)), lp.shape[1]
         bass_lp = st["bass"][:, s: s + n]
         bass_lp = np.pad(bass_lp, ((0, 0), (0, n - bass_lp.shape[1])))
@@ -527,13 +569,16 @@ def main():
         if args.no_key_match or role == "main":
             shift, cons = 0, 1.0
             ref_chroma = chroma_vec(filt(lp, "high", 110))
+        elif is_phrase and "hook" in loops:
+            # motif pose sur les refrains : on l'accorde sur la boucle du refrain
+            shift, cons = best_shift(filt(lp, "high", 110), chroma_vec(loops["hook"]["audio"]))
         else:
             shift, cons = best_shift(filt(lp, "high", 110), ref_chroma)
         if shift:
             lp = rubberband(lp, semitones=shift)[:, :n]
         lp = filt(lp, "high", 110)
         roots = [(r + shift) % 12 for r in bass_roots_per_bar(harm, bars, key_root)]
-        loops[role] = dict(audio=lp, bars=bars, roots=roots, file=p, shift=shift, cons=cons)
+        loops[role] = dict(audio=lp, bars=bars, roots=roots, file=p, shift=shift, cons=cons, phrase=is_phrase)
         report.setdefault("boucles", {})[role] = {
             "source": p.name, "mesures": bars, "debut_s_apres_calage": round(t, 3),
             "debut_s_dans_original": round(t * data[p]["ratio"], 3),
@@ -551,59 +596,128 @@ def main():
         save(out / "loops" / f"sub_{role}.wav", subs[role])
     report["sub"] = {"kicks_doubles_croches": kicks1}
 
-    # ---- Arrangement : (nom, mesures, batterie, harmonie du sub, {role: gain})
-    ex = [k for k in loops if k.startswith("extra")]
-    pick = lambda i: ex[i % len(ex)] if ex else None
-    # Roles par mot-cle (absent -> couche ignoree)
+    # ---- Arrangement
     def R(kw):
         kw = kw.lower()
         return next((r for r, v in loops.items() if kw in v["file"].stem.lower()), None)
     dre, cream, ego, worst = R("d.r.e"), R("c.r.e.a.m"), R("ego"), R("worst")
-    lead = dre or cream or "hook"          # melodie phare des refrains
-    synth = cream if lead != cream else None
+    lead = dre or cream or "hook"
+    shook = "main"
+    # Chaque section : batterie (True/False/"half"), sub (role suivi), cut_end (temps de silence
+    # batterie+sub en fin de section), couches = (role, gain, options)
+    #   in="hp"   : la boucle s'ouvre (filtre passe-haut qui descend) sur la 1re mesure
+    #   in="lp"   : ouverture progressive d'un passe-bas sur toute la section
+    #   out="lp"  : la boucle se referme (passe-bas qui descend) sur la derniere mesure
+    #   chop=(N,k): on coupe les k derniers temps toutes les N mesures (respiration)
+    #   cut=k     : la boucle s'arrete k temps avant la fin de la section
+    #   at=[...]  : motif ponctuel (pas de boucle) pose sur ces mesures
+    #   bars=(a,b): couche active seulement de la mesure a a b
+    #   fade="out": fondu de sortie sur la section
+    S = lambda name, bars, drums, sub, layers, cut_end=0: dict(name=name, bars=bars, drums=drums, sub=sub,
+                                                              layers=[l for l in layers if l[0]], cut_end=cut_end)
     sections = [
-        ("intro", 8, False, None, {lead: 0.8, synth: 0.6, worst: 0.4}),
-        ("couplet1", 16, True, "main", {"main": 1.0, cream: 0.45}),
-        ("refrain1", 8, True, lead, {lead: 1.0, synth: 0.6}),
-        ("couplet2", 16, True, "main", {"main": 0.9, cream: 0.55, dre: 0.35}),
-        ("refrain2", 8, True, lead, {lead: 1.0, synth: 0.6, worst: 0.4}),
-        ("pont", 8, "half", ego or lead, {ego or lead: 0.9, cream: 0.4}),
-        ("refrain3", 8, True, lead, {lead: 1.0, synth: 0.65, "main": 0.4}),
-        ("outro", 8, False, None, {lead: 0.9, synth: 0.5}),
+        S("intro", 8, False, None, [(lead, 0.85, dict(in_="lp", cut=1)), (worst, 1.0, dict(at=[4]))]),
+        S("couplet1", 16, True, shook, [(shook, 0.8, dict(in_="hp", chop=(8, 2), out="lp"))], cut_end=2),
+        S("refrain1", 8, True, lead, [(lead, 1.0, dict(cut=1)), (worst, 1.0, dict(at=[0, 4]))], cut_end=1),
+        S("couplet2", 16, True, shook, [(shook, 0.8, dict(in_="hp", chop=(4, 1), out="lp")),
+                                         (cream, 0.35, dict(bars=(8, 16), in_="hp"))], cut_end=2),
+        S("refrain2", 8, True, lead, [(lead, 1.0, {}), (worst, 1.0, dict(at=[0, 2, 4, 6]))], cut_end=0),
+        S("pont", 8, "half", ego or lead, [(ego or lead, 0.8, dict(in_="hp", out="lp")), (worst, 0.9, dict(at=[4]))],
+          cut_end=4),
+        S("refrain3", 8, True, lead, [(lead, 1.0, {}), (worst, 1.0, dict(at=[0, 4]))]),
+        S("outro", 8, "first4", None, [(lead, 0.85, dict(out="lp", fade="out")), (worst, 0.8, dict(at=[0]))]),
     ]
     B = int(round(bar_seconds(bpm) * SR))
-    total = sum(s[1] for s in sections) * B
+    beat = B // 4
+    total = sum(s["bars"] for s in sections) * B + 4 * B  # queue de reverb/phrases
     tracks = {k: np.zeros((2, total), np.float32) for k in ["drums", "sub"] + list(loops)}
     drum_n = normalize_rms(drum_loop, -14)
-    loop_n = {k: normalize_rms(v["audio"], -18) for k, v in loops.items()}
+    loop_n = {}
+    for k, v in loops.items():
+        if v["phrase"]:  # motif : normalise sur la partie jouee, sans plafond (fichier source tres faible)
+            a_ = v["audio"]; act = np.abs(a_).max(0) > 0.1 * np.abs(a_).max()
+            loop_n[k] = a_ * (10 ** (-17 / 20) / (np.sqrt(np.mean(a_[:, act] ** 2)) + 1e-9))
+        else:
+            loop_n[k] = normalize_rms(v["audio"], -18)
     sub_n = {k: normalize_rms(v, -17) for k, v in subs.items()}
+
+    def gate(n, ranges):
+        g = np.ones(n, np.float32); r = int(0.006 * SR)
+        for s0, s1 in ranges:
+            s0, s1 = max(0, s0), min(n, s1)
+            if s1 <= s0:
+                continue
+            g[s0:s1] = 0
+            a0 = max(0, s0 - r); g[a0:s0] = np.minimum(g[a0:s0], np.linspace(1, 0, s0 - a0))
+            b1 = min(n, s1 + r); g[s1:b1] = np.minimum(g[s1:b1], np.linspace(0, 1, b1 - s1))
+        return g
+
     kick_samples = []
     pos = 0
     marks = []
-    for name, bars, dr, harm, layers in sections:
-        n = bars * B
-        sl = slice(pos, pos + n)
+    for sec in sections:
+        bars, n = sec["bars"], sec["bars"] * B
+        cut_rng = [(n - sec["cut_end"] * beat, n)] if sec["cut_end"] else []
+        dr = sec["drums"]
         if dr:
-            d0 = 4 * B if dr == "half" else 0  # pont : batterie seulement sur la 2e moitie
-            tracks["drums"][:, pos + d0: pos + n] += tile(drum_n, n - d0)
+            d0, d1 = (4 * B, n) if dr == "half" else (0, 4 * B) if dr == "first4" else (0, n)
+            dseg = np.zeros((2, n), np.float32)
+            dseg[:, d0:d1] = tile(drum_n, d1 - d0)
+            dseg *= gate(n, cut_rng)
+            tracks["drums"][:, pos: pos + n] += dseg
             for r in range(int(np.ceil(bars / dbars))):
-                kick_samples += [pos + (r * dbars * 16 + k) * B // 16 for k in kicks1
-                                 if d0 <= (r * dbars * 16 + k) * B // 16 < n]
-        for role, g in layers.items():
-            if role is None or role not in loop_n:
+                for k in kicks1:
+                    o = (r * dbars * 16 + k) * B // 16
+                    if d0 <= o < d1 and not any(a0 <= o < a1 for a0, a1 in cut_rng):
+                        kick_samples.append(pos + o)
+        for role, g, o in sec["layers"]:
+            if role not in loop_n:
                 continue
-            seg = tile(loop_n[role], n) * g
-            if name == "intro":
-                seg = filt(seg, "low", 900) * np.linspace(0.4, 1, n)
-            if name == "outro":
-                seg = seg * np.linspace(1, 0, n) ** 1.5
-            tracks[role][:, sl] += seg
-        if harm:
-            tracks["sub"][:, sl] += tile(sub_n[harm], n)
-        marks.append({"section": name, "mesures": bars, "debut_s": round(pos / SR, 2),
-                      "couches": [loops[r]["file"].name for r in layers if r] + (["batterie Iced Tea"] if dr else [])
-                      + ([f"sub ({harm})"] if harm else [])})
+            src_l = loop_n[role]
+            if "at" in o:  # motif ponctuel
+                for bi in o["at"]:
+                    s0 = pos + bi * B
+                    m = min(src_l.shape[1], total - s0)
+                    tracks[role][:, s0: s0 + m] += src_l[:, :m] * g
+                continue
+            seg = tile(src_l, n) * g
+            if "bars" in o:
+                a0, a1 = o["bars"]
+                seg[:, : a0 * B] = 0; seg[:, a1 * B:] = 0
+                first = a0
+            else:
+                first = 0
+            if o.get("in_") == "hp":
+                L = B
+                seg[:, first * B: first * B + L] = sweep(seg[:, first * B: first * B + L], "high", 1500, 60)
+            if o.get("in_") == "lp":
+                seg = sweep(seg, "low", 500, 16000, curve=2.0)
+            if o.get("out") == "lp":
+                seg[:, n - B:] = sweep(seg[:, n - B:], "low", 12000, 350)
+            if o.get("fade") == "out":
+                seg *= np.linspace(1, 0, n) ** 1.3
+            rng = list(cut_rng) if role != lead or sec["name"] != "intro" else []
+            if "chop" in o:
+                N, k = o["chop"]
+                rng += [((i + 1) * N * B - k * beat, (i + 1) * N * B) for i in range(bars // N - 1)]
+            if "cut" in o:
+                rng.append((n - o["cut"] * beat, n))
+            seg *= gate(n, rng)
+            tracks[role][:, pos: pos + n] += seg
+        if sec["sub"]:
+            sseg = tile(sub_n[sec["sub"]], n)
+            if dr == "half":
+                sseg[:, : 4 * B] *= 0
+            tracks["sub"][:, pos: pos + n] += sseg * gate(n, cut_rng)
+        marks.append({"section": sec["name"], "mesures": bars, "debut_s": round(pos / SR, 2),
+                      "couches": [f'{loops[r]["file"].name} ({g}, {o})' for r, g, o in sec["layers"] if r in loops]
+                      + ([f"batterie Iced Tea ({dr})"] if dr else []) + ([f"sub ({sec['sub']})"] if sec["sub"] else []),
+                      "coupure_fin_temps": sec["cut_end"]})
         pos += n
+    # retirer la queue inutile
+    end = pos + 2 * B
+    tracks = {k: v[:, :end] for k, v in tracks.items()}
+    total = end
     tracks["sub"] = sidechain(tracks["sub"], kick_samples, depth=0.35, release=0.08)
     for k in loops:
         tracks[k] = sidechain(tracks[k], kick_samples, depth=0.25, release=0.15)
