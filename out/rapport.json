@@ -15,6 +15,11 @@
       "tempo_original": 71.5,
       "methode": "re-decoupe double-croche"
     },
+    "Still_D.R.E._no_vocals_split_by_lalalai.mp3": {
+      "tempo_original": 93.45,
+      "ratio": 1.2306,
+      "tonalite": "F maj"
+    },
     "shook_ones_no_drum_split_by_lalalai.flac": {
       "tempo_original": 93.95,
       "ratio": 1.2241,
@@ -51,6 +56,32 @@
       ]
     },
     "hook": {
+      "source": "Still_D.R.E._no_vocals_split_by_lalalai.mp3",
+      "mesures": 16,
+      "debut_s_apres_calage": 160.729,
+      "debut_s_dans_original": 197.793,
+      "transposition_demi_tons": 0,
+      "consonance_avec_principal": 0.917,
+      "notes_sub": [
+        "E",
+        "E",
+        "E",
+        "A#",
+        "E",
+        "A#",
+        "E",
+        "A#",
+        "E",
+        "A",
+        "E",
+        "A",
+        "D#",
+        "A",
+        "E",
+        "A#"
+      ]
+    },
+    "extra0": {
       "source": "C.R.E.A.M.Cash_Rules_Everything_Around_Me_Official_A_synthesizer_split_by_lalalai_1.mp3",
       "mesures": 4,
       "debut_s_apres_calage": 50.678,
@@ -64,21 +95,25 @@
         "D#"
       ]
     },
-    "extra0": {
+    "extra1": {
       "source": "Ego_no_vocals_split_by_lalalai.mp3",
-      "mesures": 4,
+      "mesures": 8,
       "debut_s_apres_calage": 12.051,
       "debut_s_dans_original": 15.572,
-      "transposition_demi_tons": -1,
-      "consonance_avec_principal": 0.903,
+      "transposition_demi_tons": 0,
+      "consonance_avec_principal": 0.894,
       "notes_sub": [
+        "B",
+        "B",
         "A#",
         "A#",
-        "A",
-        "A"
+        "A#",
+        "B",
+        "A#",
+        "A#"
       ]
     },
-    "extra1": {
+    "extra2": {
       "source": "worst_comes_to_worst_wind_mixed.wav",
       "mesures": 4,
       "debut_s_apres_calage": 0.72,
@@ -121,6 +156,7 @@
       "mesures": 8,
       "debut_s": 0.0,
       "couches": [
+        "Still_D.R.E._no_vocals_split_by_lalalai.mp3",
         "C.R.E.A.M.Cash_Rules_Everything_Around_Me_Official_A_synthesizer_split_by_lalalai_1.mp3",
         "worst_comes_to_worst_wind_mixed.wav"
       ]
@@ -141,6 +177,7 @@
       "mesures": 8,
       "debut_s": 50.09,
       "couches": [
+        "Still_D.R.E._no_vocals_split_by_lalalai.mp3",
         "C.R.E.A.M.Cash_Rules_Everything_Around_Me_Official_A_synthesizer_split_by_lalalai_1.mp3",
         "batterie Iced Tea",
         "sub (hook)"
@@ -153,6 +190,7 @@
       "couches": [
         "shook_ones_no_drum_split_by_lalalai.flac",
         "C.R.E.A.M.Cash_Rules_Everything_Around_Me_Official_A_synthesizer_split_by_lalalai_1.mp3",
+        "Still_D.R.E._no_vocals_split_by_lalalai.mp3",
         "batterie Iced Tea",
         "sub (main)"
       ]
@@ -162,6 +200,7 @@
       "mesures": 8,
       "debut_s": 100.17,
       "couches": [
+        "Still_D.R.E._no_vocals_split_by_lalalai.mp3",
         "C.R.E.A.M.Cash_Rules_Everything_Around_Me_Official_A_synthesizer_split_by_lalalai_1.mp3",
         "worst_comes_to_worst_wind_mixed.wav",
         "batterie Iced Tea",
@@ -176,7 +215,7 @@
         "Ego_no_vocals_split_by_lalalai.mp3",
         "C.R.E.A.M.Cash_Rules_Everything_Around_Me_Official_A_synthesizer_split_by_lalalai_1.mp3",
         "batterie Iced Tea",
-        "sub (extra0)"
+        "sub (extra1)"
       ]
     },
     {
@@ -184,6 +223,7 @@
       "mesures": 8,
       "debut_s": 133.57,
       "couches": [
+        "Still_D.R.E._no_vocals_split_by_lalalai.mp3",
         "C.R.E.A.M.Cash_Rules_Everything_Around_Me_Official_A_synthesizer_split_by_lalalai_1.mp3",
         "shook_ones_no_drum_split_by_lalalai.flac",
         "batterie Iced Tea",
@@ -195,6 +235,7 @@
       "mesures": 8,
       "debut_s": 150.26,
       "couches": [
+        "Still_D.R.E._no_vocals_split_by_lalalai.mp3",
         "C.R.E.A.M.Cash_Rules_Everything_Around_Me_Official_A_synthesizer_split_by_lalalai_1.mp3"
       ]
     }

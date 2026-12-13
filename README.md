@@ -14,7 +14,7 @@
 
 ```bash
 pip install -r requirements.txt   # + ffmpeg compilé avec librubberband
-python3 build_track.py samples/ out/ --main shook --hook cream --exclude "D.R.E"
+python3 build_track.py samples/ out/ --main shook --hook "d.r.e"
 ```
 
 Options : `--bpm 115`, `--drums iced`, `--tempo "mot-clé=BPM"` (forcer un tempo),
@@ -29,17 +29,17 @@ Les rôles des refrains sont attribués par mot-clé : dès qu'un fichier conten
 - `loops/` : chaque boucle extraite (4/8/16 mesures) et chaque boucle de sub
 - `rapport.json` : tempos d'origine, points de départ des boucles dans les originaux, transpositions, notes du sub, structure
 
-## Structure actuelle (167 s, -10,6 LUFS)
+## Structure actuelle (167 s, -10,7 LUFS)
 
 | Début | Section | Mesures | Couches |
 |---|---|---|---|
-| 0:00 | Intro | 8 | Synthé C.R.E.A.M. (filtré) + Worst Comes to Worst |
+| 0:00 | Intro | 8 | Still D.R.E. + synthé C.R.E.A.M. (filtrés) + Worst Comes to Worst |
 | 0:17 | Couplet 1 | 16 | Shook Ones + synthé C.R.E.A.M. + batterie + sub |
-| 0:50 | Refrain 1 | 8 | Synthé C.R.E.A.M. (lead) + batterie + sub |
-| 1:07 | Couplet 2 | 16 | Shook Ones + synthé C.R.E.A.M. + batterie + sub |
-| 1:40 | Refrain 2 | 8 | C.R.E.A.M. + Worst Comes to Worst + batterie + sub |
+| 0:50 | Refrain 1 | 8 | Still D.R.E. + synthé C.R.E.A.M. + batterie + sub |
+| 1:07 | Couplet 2 | 16 | Shook Ones + C.R.E.A.M. + Still D.R.E. (discret) + batterie + sub |
+| 1:40 | Refrain 2 | 8 | Still D.R.E. + C.R.E.A.M. + Worst Comes to Worst + batterie + sub |
 | 1:57 | Pont | 8 | Ego + C.R.E.A.M. (batterie sur la 2e moitié) + sub |
-| 2:14 | Refrain 3 | 8 | C.R.E.A.M. + Shook Ones + batterie + sub |
-| 2:30 | Outro | 8 | C.R.E.A.M. en fondu |
+| 2:14 | Refrain 3 | 8 | Still D.R.E. + C.R.E.A.M. + Shook Ones + batterie + sub |
+| 2:30 | Outro | 8 | Still D.R.E. + C.R.E.A.M. en fondu |
 
-Note : le fichier Still D.R.E. fourni (`..._drum_split_by_lalalai.mp3`) ne contient que la batterie ; il est exclu tant que la piste mélodique n'est pas fournie.
+Boucles : Shook Ones 8 mesures (0:08,8 dans l'original), Still D.R.E. 16 mesures (3:17,8), C.R.E.A.M. 4 mesures (1:04,7, -3 demi-tons), Ego 8 mesures (0:15,6), Worst Comes to Worst 4 mesures (+2 demi-tons).
