@@ -1,0 +1,608 @@
+#!/usr/bin/env python3
+"""
+Construit un morceau hip-hop a 115 BPM a partir de samples.
+
+Pipeline :
+  1. Chaque sample est cale a 115 BPM (rubberband : tempo change, hauteur conservee).
+  2. Separation de sources (Demucs) : batterie / basse / voix / reste.
+  3. La batterie vient UNIQUEMENT du sample "Iced Tea" (boucle de 4 mesures).
+  4. Des boucles melodiques de 4, 8 ou 16 mesures sont extraites des autres samples
+     (calees sur les temps forts), puis transposees dans la tonalite du sample principal.
+  5. Une basse sub (sinus + legere saturation) suit l'harmonie du sample principal
+     et se cale sur les kicks de la batterie Iced Tea.
+  6. Arrangement, mixage (sidechain sur le sub), export WAV/MP3 + stems + boucles.
+
+Usage :
+  python3 build_track.py samples/ out/ [--bpm 115] [--drums iced] [--main NOM] [--hook NOM]
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import librosa
+import numpy as np
+import soundfile as sf
+from scipy.signal import butter, sosfiltfilt
+
+SR = 44100
+AUDIO_EXT = {".wav", ".mp3", ".flac", ".aiff", ".aif", ".m4a", ".ogg"}
+NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+
+
+# --------------------------------------------------------------------------- utils
+def log(*a):
+    print("[build]", *a, flush=True)
+
+
+def load_stereo(path):
+    y, _ = librosa.load(path, sr=SR, mono=False)
+    if y.ndim == 1:
+        y = np.stack([y, y])
+    return y.astype(np.float32)
+
+
+def save(path, y):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(str(path), y.T, SR, subtype="PCM_24")
+
+
+def filt(y, kind, freq, order=4):
+    sos = butter(order, freq, btype=kind, fs=SR, output="sos")
+    return sosfiltfilt(sos, y, axis=-1).astype(np.float32)
+
+
+def fade(y, ms_in=5, ms_out=5):
+    y = y.copy()
+    n_in, n_out = int(SR * ms_in / 1000), int(SR * ms_out / 1000)
+    if n_in:
+        y[..., :n_in] *= np.linspace(0, 1, n_in)
+    if n_out:
+        y[..., -n_out:] *= np.linspace(1, 0, n_out)
+    return y
+
+
+def rubberband(y, tempo=1.0, semitones=0.0):
+    """Time-stretch / pitch-shift haute qualite via ffmpeg + librubberband."""
+    if abs(tempo - 1) < 1e-4 and abs(semitones) < 1e-3:
+        return y
+    with tempfile.TemporaryDirectory() as td:
+        src, dst = Path(td, "in.wav"), Path(td, "out.wav")
+        sf.write(str(src), y.T, SR, subtype="FLOAT")
+        pitch = 2 ** (semitones / 12)
+        af = f"rubberband=tempo={tempo:.6f}:pitch={pitch:.6f}:transients=crisp:detector=compound:window=standard"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af", af, str(dst)], check=True)
+        out, _ = sf.read(str(dst), dtype="float32", always_2d=True)
+    return out.T
+
+
+def bar_seconds(bpm):
+    return 4 * 60.0 / bpm
+
+
+# --------------------------------------------------------------------------- analyse
+def estimate_tempo(y_mono, lo=72, hi=128, prior=93):
+    """Tempo fin (0.05 BPM) : autocorrelation de l'enveloppe d'attaques evaluee
+    a 1, 2, 4 et 8 temps (la periodicite a la mesure leve l'ambiguite
+    double/demi tempo), avec un leger a priori autour du tempo boom-bap."""
+    sr = 22050
+    y = librosa.resample(y_mono[: SR * 120], orig_sr=SR, target_sr=sr)
+    hop = 128
+    on = librosa.onset.onset_strength(y=y, sr=sr, hop_length=hop)
+    on = on - on.mean()
+    ac = librosa.autocorrelate(on, max_size=int(9 * 60 * sr / hop / lo) + 2)
+    ac = ac / (ac[0] + 1e-9)
+    lags = np.arange(len(ac))
+    bpms = np.arange(lo, hi, 0.05)
+    score = np.zeros_like(bpms)
+    for mult, w in ((1, 1.0), (2, 1.0), (4, 1.2), (8, 0.8)):
+        L = mult * 60 * sr / hop / bpms
+        score += w * np.interp(L, lags, ac)
+    score -= 0.15 * np.log2(bpms / prior) ** 2 * 4
+    return float(bpms[np.argmax(score)])
+
+
+def find_downbeats(y_mono, bpm):
+    """Retourne les instants (s) des temps forts (1er temps de chaque mesure)."""
+    low = filt(y_mono, "low", 150)
+    onset = librosa.onset.onset_strength(y=y_mono, sr=SR)
+    onset_low = librosa.onset.onset_strength(y=low, sr=SR)
+    _, beats = librosa.beat.beat_track(onset_envelope=onset, sr=SR, bpm=bpm, tightness=400, units="frames")
+    if len(beats) < 8:
+        step = 60.0 / bpm
+        return np.arange(0, len(y_mono) / SR - bar_seconds(bpm), bar_seconds(bpm)), step
+    beat_t = librosa.frames_to_time(beats, sr=SR)
+    # Phase de mesure : celle ou les kicks (energie grave) tombent le plus fort
+    strength = onset_low[np.clip(beats, 0, len(onset_low) - 1)] + 0.5 * onset[np.clip(beats, 0, len(onset) - 1)]
+    phase = int(np.argmax([strength[p::4].mean() for p in range(4)]))
+    return beat_t[phase::4], 60.0 / bpm
+
+
+def best_loop(y, downbeats, bpm, bars_options=(16, 8, 4), prefer=None):
+    """Choisit la meilleure boucle (debut sur un temps fort) : energie stable,
+    bonne continuite au point de bouclage, et pas dans le silence."""
+    mono = y.mean(0)
+    bar = bar_seconds(bpm)
+    total = len(mono) / SR
+    chroma = librosa.feature.chroma_cqt(y=mono, sr=SR, hop_length=1024)
+    fr = lambda t: min(int(t * SR / 1024), chroma.shape[1] - 1)
+    best = None
+    for bars in bars_options:
+        if prefer and bars != prefer:
+            continue
+        L = bars * bar
+        for t0 in downbeats:
+            if t0 + L > total - 0.05:
+                break
+            seg = mono[int(t0 * SR): int((t0 + L) * SR)]
+            per_bar = np.array([np.sqrt(np.mean(b ** 2) + 1e-12) for b in np.array_split(seg, bars)])
+            if per_bar.min() < 0.15 * per_bar.max():
+                continue  # trou / break dans la boucle
+            stability = 1 - min(1, per_bar.std() / (per_bar.mean() + 1e-9))
+            # Continuite harmonique : la fin de boucle ressemble-t-elle au debut ?
+            a = chroma[:, fr(t0): fr(t0 + bar)].mean(1)
+            b = chroma[:, fr(t0 + L - bar): fr(t0 + L)].mean(1)
+            cont = float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9))
+            loud = 20 * np.log10(per_bar.mean() + 1e-9)
+            score = 2.0 * stability + 2.0 * cont + 0.05 * loud + 0.15 * np.log2(bars)
+            if best is None or score > best[0]:
+                best = (score, t0, bars)
+    if best is None:  # repli : debut du fichier, plus courte boucle possible
+        bars = max(b for b in (4, 2, 1) if b * bar <= total) if total >= bar else 1
+        best = (0, downbeats[0] if len(downbeats) else 0.0, bars)
+    _, t0, bars = best
+    n = int(round(bars * bar * SR))
+    s = int(round(t0 * SR))
+    loop = y[:, s: s + n]
+    if loop.shape[1] < n:
+        loop = np.pad(loop, ((0, 0), (0, n - loop.shape[1])))
+    return fade(loop, 3, 8), float(t0), int(bars)
+
+
+KS_MAJ = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
+KS_MIN = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
+
+
+def detect_key(y_mono):
+    c = librosa.feature.chroma_cqt(y=y_mono, sr=SR).mean(1)
+    best = None
+    for root in range(12):
+        for mode, prof in (("maj", KS_MAJ), ("min", KS_MIN)):
+            r = np.corrcoef(c, np.roll(prof, root))[0, 1]
+            if best is None or r > best[0]:
+                best = (r, root, mode)
+    return best[1], best[2]
+
+
+def semitone_shift(src_root, src_mode, dst_root, dst_mode):
+    # Comparer les toniques relatives (ex : La min == Do maj)
+    s = src_root if src_mode == "min" else (src_root - 3) % 12
+    d = dst_root if dst_mode == "min" else (dst_root - 3) % 12
+    k = (d - s) % 12
+    return k - 12 if k > 6 else k
+
+
+def drum_grid(y_mono, guess):
+    """Tempo et 1er temps fort d'une piste de batterie.
+    On teste les tempos lies a l'estimation (x1, 3/4, 4/3, 2/3, 3/2, 1/2, 2) :
+    le bon est celui dont la grille de doubles-croches capte les attaques
+    (le charley ternaire/binaire leve l'ambiguite), puis on choisit la phase
+    ou le kick tombe sur le 1 et la caisse claire sur 2 et 4."""
+    hop = 128
+    env = librosa.onset.onset_strength(y=y_mono, sr=SR, hop_length=hop)
+    fps = SR / hop
+
+    def fit(bpm):
+        step = 60 / bpm / 4 * fps
+        best = 0
+        for ph in np.linspace(0, step, 24, endpoint=False):
+            idx = np.round(np.arange(ph, len(env) - 2, step)).astype(int)
+            on = env[idx].sum() + 0.5 * (env[idx - 1].sum() + env[idx + 1].sum())
+            best = max(best, on / env.sum())
+        return best
+
+    cands = [guess * r for r in (1, 3 / 4, 4 / 3, 2 / 3, 3 / 2, 1 / 2, 2)]
+    cands = [c for c in cands if 60 <= c <= 160]
+    scores = {c: fit(c) for c in cands}
+    top = max(scores.values())
+    bpm = min(c for c, s in scores.items() if s >= 0.97 * top)
+    # octave : la caisse claire doit tomber sur 2 et 4 (periode = 2 temps)
+    crack0 = librosa.onset.onset_strength(y=filt(y_mono, "band", [2000, 5000]), sr=SR, hop_length=hop)
+    crack0 = crack0 - crack0.mean()
+    ac = librosa.autocorrelate(crack0, max_size=int(2.8 * fps))
+    lo_l = int(0.45 * fps)
+    period = (lo_l + int(np.argmax(ac[lo_l:]))) / fps
+    octs = [b for b in (bpm / 2, bpm, bpm * 2) if 55 <= b <= 170]
+    bpm = min(octs, key=lambda b: abs(np.log2((120 / b) / period)))
+    # affinage fin (+-1.5 %)
+    fine = np.arange(bpm * 0.985, bpm * 1.015, 0.01)
+    bpm = float(fine[np.argmax([fit(b) for b in fine])])
+    # phase : kick sur 0, caisse claire sur 4 et 12
+    step_s = 60 / bpm / 4
+    kick = filt(y_mono, "low", 90)
+    crack = filt(y_mono, "band", [2000, 5000])
+    e_k = librosa.onset.onset_strength(y=kick, sr=SR, hop_length=hop)
+    e_c = librosa.onset.onset_strength(y=crack, sr=SR, hop_length=hop)
+    # meilleur alignement fin (sous-pas) sur l'enveloppe globale
+    offs = np.linspace(0, step_s, 24, endpoint=False)
+    def grid_energy(o):
+        idx = (np.arange(o, len(env) / fps - 0.1, step_s) * fps).astype(int)
+        return env[idx].sum()
+    off = offs[int(np.argmax([grid_energy(o) for o in offs]))]
+    steps = (np.arange(off, len(env) / fps - 0.1, step_s) * fps).astype(int)
+    k = e_k[steps]; c = e_c[steps]
+    ph_score = []
+    for ph in range(16):
+        ph_score.append(k[ph::16].mean() + c[(ph + 4) % 16::16].mean() + c[(ph + 12) % 16::16].mean()
+                        - 0.5 * (c[ph::16].mean() + c[(ph + 8) % 16::16].mean()))
+    ph = int(np.argmax(ph_score))
+    first = off + ph * step_s
+    return bpm, first
+
+
+def reslice(y, src_bpm, first, bpm, pre=0.006):
+    """Re-decoupe la batterie a la double-croche et la replace sur la grille
+    cible (technique MPC) : aucune attaque n'est etiree."""
+    s_src, s_dst = 60 / src_bpm / 4, 60 / bpm / 4
+    n_steps = int((y.shape[1] / SR - first) / s_src) - 1
+    total = int(n_steps * s_dst * SR)
+    out = np.zeros((2, total + SR), np.float32)
+    p, L = int(pre * SR), int(s_dst * SR)
+    r = int(0.004 * SR)
+    for i in range(n_steps):
+        a = int(round((first + i * s_src) * SR)) - p
+        b = int(round(i * s_dst * SR)) - p
+        lo = max(0, -a, -b)
+        seg = y[:, a + lo: a + L + p].copy()
+        seg[:, -r:] *= np.linspace(1, 0, r)
+        out[:, b + lo: b + lo + seg.shape[1]] += seg
+    return out[:, :total]
+
+
+def chroma_vec(y):
+    c = librosa.feature.chroma_cqt(y=y.mean(0), sr=SR, bins_per_octave=36)
+    v = c.mean(1)
+    return v / (np.linalg.norm(v) + 1e-9)
+
+
+def best_shift(loop, ref_chroma, max_shift=5):
+    """Transposition (demi-tons) qui rend la boucle la plus consonante avec la reference."""
+    v = chroma_vec(loop)
+    best = (-1, 0)
+    for k in range(-max_shift, max_shift + 1):
+        s = float(np.dot(np.roll(v, k), ref_chroma)) - 0.012 * abs(k)
+        if s > best[0]:
+            best = (s, k)
+    return best[1], best[0]
+
+
+# --------------------------------------------------------------------------- separation
+def demucs_split(y, cache_dir, name):
+    """Renvoie dict {drums, bass, vocals, other} (stereo, SR)."""
+    out = Path(cache_dir) / name
+    stems = {k: out / f"{k}.wav" for k in ("drums", "bass", "vocals", "other")}
+    if not all(p.exists() for p in stems.values()):
+        import torch
+        from demucs.apply import apply_model
+        from demucs.pretrained import get_model
+        global _DEMUCS
+        if "_DEMUCS" not in globals():
+            _DEMUCS = get_model("htdemucs")
+            _DEMUCS.eval()
+        m = _DEMUCS
+        wav = torch.from_numpy(librosa.resample(y, orig_sr=SR, target_sr=m.samplerate)) if m.samplerate != SR else torch.from_numpy(y)
+        ref = wav.mean(0)
+        wav = (wav - ref.mean()) / (ref.std() + 1e-8)
+        with torch.no_grad():
+            src = apply_model(m, wav[None], device="cpu", shifts=1, split=True, overlap=0.25, progress=False)[0]
+        src = src * ref.std() + ref.mean()
+        for i, k in enumerate(m.sources):
+            a = src[i].numpy()
+            if m.samplerate != SR:
+                a = librosa.resample(a, orig_sr=m.samplerate, target_sr=SR)
+            save(out / f"{k}.wav", a[:, : y.shape[1]])
+    return {k: load_stereo(p)[:, : y.shape[1]] for k, p in stems.items()}
+
+
+# --------------------------------------------------------------------------- sub bass
+def kick_grid(drum_loop, bpm, bars):
+    """Positions (en doubles-croches) des kicks dans la boucle de batterie."""
+    low = filt(drum_loop.mean(0), "low", 120)
+    env = librosa.onset.onset_strength(y=low, sr=SR, hop_length=256)
+    times = librosa.onset.onset_detect(onset_envelope=env, sr=SR, hop_length=256, units="time", backtrack=False)
+    six = 60.0 / bpm / 4
+    steps = sorted({int(round(t / six)) % (bars * 16) for t in times})
+    rms = lambda st: np.sqrt(np.mean(low[int(st * six * SR): int((st * six + 0.05) * SR)] ** 2) + 1e-12)
+    if steps:
+        peak = max(rms(s) for s in steps)
+        steps = [s for s in steps if rms(s) > 0.3 * peak]
+    if not steps:  # repli : boom-bap classique
+        steps = [s + 16 * b for b in range(bars) for s in (0, 7, 10)]
+    return steps
+
+
+def bass_roots_per_bar(bass_stem_loop, bars, fallback_root):
+    """Note fondamentale (classe de hauteur) de la basse pour chaque mesure."""
+    mono = bass_stem_loop.mean(0)
+    roots = []
+    for seg in np.array_split(mono, bars):
+        if np.sqrt(np.mean(seg ** 2)) < 1e-3:
+            roots.append(roots[-1] if roots else fallback_root)
+            continue
+        c = librosa.feature.chroma_cqt(y=seg, sr=SR, fmin=librosa.note_to_hz("C1"), n_octaves=4, bins_per_octave=36)
+        roots.append(int(np.argmax(c.mean(1))))
+    return roots
+
+
+def synth_sub(roots, kicks, bpm, bars, shift=0):
+    """Sub 808-style : sinus + harmonique douce, notes declenchees sur les kicks,
+    tenues jusqu'au kick suivant, petit glide entre les notes."""
+    six = 60.0 / bpm / 4
+    n_total = int(round(bars * bar_seconds(bpm) * SR))
+    out = np.zeros(n_total, np.float32)
+    kicks = sorted(kicks)
+    phase = 0.0
+    prev_f = None
+    for i, st in enumerate(kicks):
+        bar_i = min(st // 16, len(roots) - 1)
+        pc = (roots[bar_i] + shift) % 12
+        midi = 24 + pc if pc >= 4 else 36 + pc  # E1..D#2 : zone sub (41-78 Hz)
+        f = librosa.midi_to_hz(midi)
+        s = int(st * six * SR)
+        e = int(kicks[i + 1] * six * SR) if i + 1 < len(kicks) else n_total
+        n = e - s
+        if n <= 0:
+            continue
+        t = np.arange(n) / SR
+        glide = 0.03
+        f0 = prev_f if prev_f is not None else f
+        freq = f + (f0 - f) * np.exp(-t / glide * 3)
+        ph = phase + 2 * np.pi * np.cumsum(freq) / SR
+        phase = ph[-1]
+        tone = np.sin(ph) + 0.12 * np.sin(2 * ph)
+        env = np.minimum(1, t / 0.004) * (0.75 + 0.25 * np.exp(-t / 0.15))
+        rel = min(n, int(0.02 * SR))
+        env[-rel:] *= np.linspace(1, 0, rel)
+        out[s:e] += (tone * env).astype(np.float32)
+        prev_f = f
+    out = np.tanh(1.6 * out) / np.tanh(1.6)
+    out = filt(out, "low", 180, order=2)
+    return np.stack([out, out])
+
+
+# --------------------------------------------------------------------------- arrangement
+def tile(loop, n):
+    reps = int(np.ceil(n / loop.shape[1]))
+    return np.tile(loop, (1, reps))[:, :n]
+
+
+def sidechain(y, kicks_abs, depth=0.6, release=0.12):
+    env = np.ones(y.shape[1], np.float32)
+    r = int(release * SR)
+    curve = 1 - depth * np.exp(-np.arange(r) / (r / 4))
+    for k in kicks_abs:
+        s = int(k)
+        e = min(s + r, len(env))
+        if s < len(env):
+            env[s:e] = np.minimum(env[s:e], curve[: e - s])
+    return y * env
+
+
+def normalize_rms(y, target_db):
+    rms = np.sqrt(np.mean(y ** 2) + 1e-12)
+    return y * (10 ** (target_db / 20) / rms)
+
+
+def limiter(y, ceiling_db=-1.0, look=0.004, release=0.06):
+    """Limiteur a look-ahead : gain = min glissant, lisse, puis ecretage de securite."""
+    from scipy.ndimage import maximum_filter1d, minimum_filter1d
+    from scipy.signal import lfilter
+    ceil = 10 ** (ceiling_db / 20)
+    w = int(look * SR) * 2 + 1
+    peak = maximum_filter1d(np.abs(y).max(0), size=w)
+    g = np.minimum(1.0, ceil / (peak + 1e-9))
+    g = minimum_filter1d(g, size=int(release * SR))
+    a = np.exp(-1 / (0.25 * release * SR / 4))
+    g = lfilter([1 - a], [1, -a], g - 1) + 1
+    y = y * g
+    return np.clip(y, -ceil, ceil)
+
+
+def master(y, target_lufs=-10.0):
+    import pyloudnorm as pyln
+    y = filt(y, "high", 25, order=2)
+    meter = pyln.Meter(SR)
+    for _ in range(3):
+        lufs = meter.integrated_loudness(y.T)
+        y = y * 10 ** ((target_lufs - lufs) / 20)
+        y = np.tanh(y * 1.1) / 1.1  # saturation douce / glue
+        y = limiter(y, -2.6)
+    # crete vraie (sur-echantillonnage x4) <= -1 dBTP
+    from scipy.signal import resample_poly
+    tp = np.max(np.abs(resample_poly(y, 4, 1, axis=-1)))
+    y = y * min(1.0, 10 ** (-1.0 / 20) / tp)
+    return y.astype(np.float32)
+
+
+# --------------------------------------------------------------------------- main
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("samples")
+    ap.add_argument("out")
+    ap.add_argument("--bpm", type=float, default=115)
+    ap.add_argument("--drums", default="iced", help="mot-cle du fichier source de la batterie")
+    ap.add_argument("--main", default=None, help="mot-cle du sample principal (couplets)")
+    ap.add_argument("--hook", default=None, help="mot-cle du sample du refrain")
+    ap.add_argument("--no-key-match", action="store_true")
+    ap.add_argument("--tempo", action="append", default=[], help="forcer un tempo : mot-cle=BPM")
+    ap.add_argument("--bars", action="append", default=[], help="longueur de boucle : role=4|8|16 (main, hook, extra0...)")
+    args = ap.parse_args()
+    bars_pref = {"extra0": 4, "extra1": 8, "extra2": 4}
+    bars_pref.update({k: int(v) for k, v in (b.split("=") for b in args.bars)})
+
+    bpm = args.bpm
+    out = Path(args.out)
+    cache = out / "_cache"
+    files = sorted(p for p in Path(args.samples).iterdir() if p.suffix.lower() in AUDIO_EXT)
+    if not files:
+        sys.exit(f"Aucun fichier audio dans {args.samples}")
+    match = lambda kw: next((p for p in files if kw and kw.lower() in p.stem.lower().replace("_", " ").replace("-", " ")), None)
+    drum_file = match(args.drums) or match("iced tea")
+    if not drum_file:
+        sys.exit("Sample de batterie introuvable (nom contenant 'iced').")
+    melodic = [p for p in files if p != drum_file]
+    main_file = match(args.main) or (melodic[0] if melodic else drum_file)
+    hook_file = match(args.hook) or next((p for p in melodic if p != main_file), main_file)
+    extras = [p for p in melodic if p not in (main_file, hook_file)]
+    log("batterie :", drum_file.name, "| principal :", main_file.name, "| refrain :", hook_file.name,
+        "| extras :", [p.name for p in extras])
+
+    overrides = {}
+    for t in args.tempo:
+        kw, v = t.rsplit("=", 1)
+        f = match(kw)
+        if f:
+            overrides[f.name] = float(v)
+    report = {"bpm": bpm, "samples": {}}
+    data = {}
+    for p in files:
+        y = load_stereo(p)
+        if p == drum_file:
+            g = overrides.get(p.name) or estimate_tempo(y.mean(0))
+            stems0 = demucs_split(y, cache, f"{p.stem}_orig")
+            dr = stems0["drums"]
+            src_bpm, first = drum_grid(dr.mean(0), g)
+            if p.name in overrides:
+                src_bpm = overrides[p.name]
+            ratio = bpm / src_bpm
+            log(f"{p.name}: batterie {src_bpm:.2f} BPM, 1er temps a {first:.3f}s -> re-decoupe a {bpm} BPM")
+            y = reslice(dr, src_bpm, first, bpm)
+            stems = {"drums": y, "bass": np.zeros_like(y), "vocals": np.zeros_like(y), "other": np.zeros_like(y)}
+            downbeats = np.arange(0, y.shape[1] / SR - bar_seconds(bpm), bar_seconds(bpm))
+            data[p] = dict(y=y, stems=stems, downbeats=downbeats, key=(0, "min"), ratio=ratio)
+            report["samples"][p.name] = {"tempo_original": round(src_bpm, 2), "methode": "re-decoupe double-croche"}
+            continue
+        src_bpm = overrides.get(p.name) or estimate_tempo(y.mean(0))
+        ratio = bpm / src_bpm
+        log(f"{p.name}: {src_bpm:.1f} BPM -> x{ratio:.3f}")
+        y = rubberband(y, tempo=ratio)
+        stems = demucs_split(y, cache, f"{p.stem}_{ratio:.4f}")
+        downbeats, _ = find_downbeats(y.mean(0), bpm)
+        root, mode = detect_key((stems["other"] + stems["bass"] + 0.5 * stems["vocals"]).mean(0))
+        data[p] = dict(y=y, stems=stems, downbeats=downbeats, key=(root, mode), ratio=ratio)
+        report["samples"][p.name] = {"tempo_original": round(src_bpm, 2), "ratio": round(ratio, 4),
+                                     "tonalite": f"{NOTE_NAMES[root]} {mode}"}
+
+    # ---- Batterie : Iced Tea, boucle de 4 mesures
+    d = data[drum_file]
+    drum_loop, t0, dbars = best_loop(d["stems"]["drums"], d["downbeats"], bpm, prefer=4)
+    report["batterie"] = {"source": drum_file.name, "debut_s_apres_calage": round(t0, 3), "mesures": dbars}
+
+    # ---- Boucles melodiques (sans batterie, sans basse d'origine -> place au sub)
+    key_root, key_mode = data[main_file]["key"]
+    loops = {}
+    roles = [("main", main_file), ("hook", hook_file)] + [(f"extra{i}", e) for i, e in enumerate(extras)]
+    for role, p in roles:
+        st = data[p]["stems"]
+        musical = st["other"] + st["vocals"] + 0.35 * filt(st["bass"], "high", 140)
+        lp, t, bars = best_loop(musical, data[p]["downbeats"], bpm, prefer=bars_pref.get(role))
+        s, n = int(round(t * SR)), lp.shape[1]
+        bass_lp = st["bass"][:, s: s + n]
+        bass_lp = np.pad(bass_lp, ((0, 0), (0, n - bass_lp.shape[1])))
+        harm = bass_lp if np.sqrt(np.mean(bass_lp ** 2)) > 3e-3 else filt(lp, "low", 400)
+        if args.no_key_match or role == "main":
+            shift, cons = 0, 1.0
+            ref_chroma = chroma_vec(filt(lp, "high", 110))
+        else:
+            shift, cons = best_shift(filt(lp, "high", 110), ref_chroma)
+        if shift:
+            lp = rubberband(lp, semitones=shift)[:, :n]
+        lp = filt(lp, "high", 110)
+        roots = [(r + shift) % 12 for r in bass_roots_per_bar(harm, bars, key_root)]
+        loops[role] = dict(audio=lp, bars=bars, roots=roots, file=p, shift=shift, cons=cons)
+        report.setdefault("boucles", {})[role] = {
+            "source": p.name, "mesures": bars, "debut_s_apres_calage": round(t, 3),
+            "debut_s_dans_original": round(t * data[p]["ratio"], 3),
+            "transposition_demi_tons": shift, "consonance_avec_principal": round(cons, 3), "notes_sub": [NOTE_NAMES[r] for r in roots]}
+        save(out / "loops" / f"{role}_{p.stem}_{bars}mes.wav", lp)
+    save(out / "loops" / f"drums_{drum_file.stem}_{dbars}mes.wav", drum_loop)
+
+    # ---- Sub bass : suit l'harmonie de chaque boucle, calee sur les kicks d'Iced Tea
+    kicks1 = kick_grid(drum_loop, bpm, dbars)
+    subs = {}
+    for role, lpd in loops.items():
+        nb = lpd["bars"]
+        ks = [k + 16 * dbars * r for r in range(int(np.ceil(nb / dbars))) for k in kicks1]
+        subs[role] = synth_sub(lpd["roots"], [k for k in ks if k < 16 * nb], bpm, nb)
+        save(out / "loops" / f"sub_{role}.wav", subs[role])
+    report["sub"] = {"kicks_doubles_croches": kicks1}
+
+    # ---- Arrangement : (nom, mesures, batterie, harmonie du sub, {role: gain})
+    ex = [k for k in loops if k.startswith("extra")]
+    pick = lambda i: ex[i % len(ex)] if ex else None
+    sections = [
+        ("intro", 8, False, None, {"main": 0.9, pick(2): 0.5}),
+        ("couplet1", 16, True, "main", {"main": 1.0}),
+        ("refrain1", 8, True, "hook", {"hook": 1.0}),
+        ("couplet2", 16, True, "main", {"main": 0.9, pick(0): 0.55}),
+        ("refrain2", 8, True, "hook", {"hook": 1.0, pick(2): 0.45}),
+        ("pont", 8, "half", pick(1) or "hook", {pick(1) or "hook": 0.9}),
+        ("refrain3", 8, True, "hook", {"hook": 1.0, "main": 0.45}),
+        ("outro", 8, False, None, {"main": 0.9}),
+    ]
+    B = int(round(bar_seconds(bpm) * SR))
+    total = sum(s[1] for s in sections) * B
+    tracks = {k: np.zeros((2, total), np.float32) for k in ["drums", "sub"] + list(loops)}
+    drum_n = normalize_rms(drum_loop, -14)
+    loop_n = {k: normalize_rms(v["audio"], -18) for k, v in loops.items()}
+    sub_n = {k: normalize_rms(v, -17) for k, v in subs.items()}
+    kick_samples = []
+    pos = 0
+    marks = []
+    for name, bars, dr, harm, layers in sections:
+        n = bars * B
+        sl = slice(pos, pos + n)
+        if dr:
+            d0 = 4 * B if dr == "half" else 0  # pont : batterie seulement sur la 2e moitie
+            tracks["drums"][:, pos + d0: pos + n] += tile(drum_n, n - d0)
+            for r in range(int(np.ceil(bars / dbars))):
+                kick_samples += [pos + (r * dbars * 16 + k) * B // 16 for k in kicks1
+                                 if d0 <= (r * dbars * 16 + k) * B // 16 < n]
+        for role, g in layers.items():
+            if role is None:
+                continue
+            seg = tile(loop_n[role], n) * g
+            if name == "intro":
+                seg = filt(seg, "low", 900) * np.linspace(0.4, 1, n)
+            if name == "outro":
+                seg = seg * np.linspace(1, 0, n) ** 1.5
+            tracks[role][:, sl] += seg
+        if harm:
+            tracks["sub"][:, sl] += tile(sub_n[harm], n)
+        marks.append({"section": name, "mesures": bars, "debut_s": round(pos / SR, 2),
+                      "couches": [loops[r]["file"].name for r in layers if r] + (["batterie Iced Tea"] if dr else [])
+                      + ([f"sub ({harm})"] if harm else [])})
+        pos += n
+    tracks["sub"] = sidechain(tracks["sub"], kick_samples, depth=0.35, release=0.08)
+    for k in loops:
+        tracks[k] = sidechain(tracks[k], kick_samples, depth=0.25, release=0.15)
+    mix = tracks["drums"] * 1.0 + tracks["sub"] * 0.9 + sum(tracks[k] * 0.8 for k in loops)
+    gain = 1 / (np.max(np.abs(mix)) + 1e-9)
+    final = master(mix)
+    for k, v in tracks.items():
+        name = k if k in ("drums", "sub") else f"{k}_{loops[k]['file'].stem}"
+        save(out / "stems" / f"{name}.wav", v * gain * 0.89)
+    save(out / "morceau_115bpm.wav", final)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out / "morceau_115bpm.wav"), "-b:a", "320k",
+                    str(out / "morceau_115bpm.mp3")], check=True)
+    report["structure"] = marks
+    report["duree_s"] = round(total / SR, 1)
+    (out / "rapport.json").write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    log("OK ->", out / "morceau_115bpm.wav", f"({total / SR:.1f} s)")
+
+
+if __name__ == "__main__":
+    main()

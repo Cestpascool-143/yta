@@ -1,0 +1,6 @@
+samples/
+out/_cache/
+out/**/*.wav
+out/*.wav
+out/*.mp3
+__pycache__/
