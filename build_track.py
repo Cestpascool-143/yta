@@ -399,6 +399,67 @@ def sweep(y, kind, f0, f1, curve=1.0, block=512):
     return out.astype(np.float32)
 
 
+def reverb_ir(seconds=1.8, damp=6000, seed=7):
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    t = np.arange(n) / SR
+    ir = rng.standard_normal((2, n)) * np.exp(-t * 6.9 / seconds)
+    ir = filt(ir, "low", damp, order=2)
+    ir[:, : int(0.012 * SR)] = 0  # pre-delay
+    return ir / np.sqrt(np.sum(ir ** 2) / 2)
+
+
+def reverb(y, wet=0.25, seconds=1.8, damp=6000):
+    from scipy.signal import fftconvolve
+    ir = reverb_ir(seconds, damp)
+    w = np.stack([fftconvolve(y[c], ir[c])[: y.shape[1] + ir.shape[1]] for c in range(2)])
+    out = np.zeros_like(w)
+    out[:, : y.shape[1]] = y * (1 - wet * 0.5)
+    return (out + wet * 0.35 * filt(w, "high", 200, order=2)).astype(np.float32)
+
+
+def disguise(loop, bpm, bars):
+    """Couleur lo-fi pour rendre un sample moins reconnaissable : pleurage/scintillement
+    de bande, saturation, bande passante reduite, reverb. Traite en boucle (3 copies,
+    on garde celle du milieu) pour que la boucle reste sans raccord audible."""
+    n = loop.shape[1]
+    y = np.tile(loop, (1, 3))
+    t = np.arange(y.shape[1]) / SR
+    L = n / SR
+    # pleurage (4 cycles par boucle) + scintillement (~6 Hz) : retard modulé
+    d = 0.004 + 0.0018 * np.sin(2 * np.pi * 4 / L * t) + 0.00025 * np.sin(2 * np.pi * round(6 * L) / L * t)
+    idx = np.arange(y.shape[1]) - d * SR
+    y = np.stack([np.interp(idx, np.arange(y.shape[1]), y[c]) for c in range(2)]).astype(np.float32)
+    # saturation a bande
+    pk = np.max(np.abs(y)) + 1e-9
+    sat = np.tanh(3.0 * y / pk) / np.tanh(3.0) * pk
+    y = 0.45 * y + 0.55 * sat
+    # bande passante "vieux disque" + leger creux dans les mediums
+    y = filt(filt(y, "high", 220, order=2), "low", 6500, order=2)
+    # reverb en boucle
+    y = reverb(y, wet=0.22, seconds=1.4, damp=5000)[:, : 3 * n]
+    return y[:, n: 2 * n]
+
+
+def echo_throw(seg, bpm, beats=1, fb=0.5, reps=7):
+    """Echo dub (croche pointee) de la fin d'une boucle, qui deborde sur la suite."""
+    beat = int(60 / bpm * SR)
+    src = seg[:, -beats * beat:] * np.linspace(0.6, 1, beats * beat)
+    dly = int(0.75 * beat)
+    out = np.zeros((2, src.shape[1] + dly * reps + SR), np.float32)
+    g = 1.0
+    x = src
+    for r in range(1, reps + 1):
+        g *= fb
+        x = filt(filt(x, "low", max(800, 6000 / r), order=2), "high", 300, order=2)
+        o = r * dly
+        # ping-pong
+        ch = (r % 2)
+        out[ch, o: o + x.shape[1]] += g * x[ch] * 1.3
+        out[1 - ch, o: o + x.shape[1]] += g * x[1 - ch] * 0.5
+    return reverb(out, wet=0.4, seconds=2.0, damp=4000)[:, : out.shape[1]]
+
+
 def tile(loop, n):
     reps = int(np.ceil(n / loop.shape[1]))
     return np.tile(loop, (1, reps))[:, :n]
@@ -466,15 +527,19 @@ def main():
     ap.add_argument("--tempo", action="append", default=[], help="forcer un tempo : mot-cle=BPM")
     ap.add_argument("--bars", action="append", default=[], help="longueur de boucle : mot-cle=4|8|16")
     ap.add_argument("--start", action="append", default=[], help="debut de boucle dans l'original : mot-cle=secondes")
+    ap.add_argument("--shift", action="append", default=[], help="transposition forcee : mot-cle=demi-tons")
     ap.add_argument("--loudest", action="append", default=[], help="mot-cle : prendre la phrase la plus forte (motif ponctuel)")
     args = ap.parse_args()
     # Choix par defaut pour ce morceau (surchargeables en ligne de commande)
     bars_kw = {"d.r.e": 4, "c.r.e.a.m": 4, "ego": 8, "worst": 2}
     start_kw = {"d.r.e": 0.04}          # riff de piano de l'intro de Still D.R.E. (avant la batterie)
     loud_kw = {"worst"}                 # phrases de synthe espacees : on prend la plus forte
+    shift_kw = {"d.r.e": 1}             # Still D.R.E. monte d'un demi-ton (meme tonalite que Shook Ones)
+    disguise_kw = {"d.r.e"}             # couleur lo-fi pour le rendre moins reconnaissable
     bars_kw.update({k.lower(): int(v) for k, v in (b.rsplit("=", 1) for b in args.bars)})
     start_kw.update({k.lower(): float(v) for k, v in (b.rsplit("=", 1) for b in args.start)})
     loud_kw |= {k.lower() for k in args.loudest}
+    shift_kw.update({k.lower(): int(v) for k, v in (b.rsplit("=", 1) for b in args.shift)})
     kw_get = lambda d, p: next((v for k, v in d.items() if k in p.name.lower()), None)
 
     bpm = args.bpm
@@ -566,7 +631,10 @@ def main():
         bass_lp = st["bass"][:, s: s + n]
         bass_lp = np.pad(bass_lp, ((0, 0), (0, n - bass_lp.shape[1])))
         harm = bass_lp if np.sqrt(np.mean(bass_lp ** 2)) > 3e-3 else filt(lp, "low", 400)
-        if args.no_key_match or role == "main":
+        forced = kw_get(shift_kw, p)
+        if forced is not None and role != "main":
+            shift, cons = forced, float(np.dot(np.roll(chroma_vec(filt(lp, "high", 110)), forced), ref_chroma))
+        elif args.no_key_match or role == "main":
             shift, cons = 0, 1.0
             ref_chroma = chroma_vec(filt(lp, "high", 110))
         elif is_phrase and "hook" in loops:
@@ -577,6 +645,8 @@ def main():
         if shift:
             lp = rubberband(lp, semitones=shift)[:, :n]
         lp = filt(lp, "high", 110)
+        if any(k in p.name.lower() for k in disguise_kw):
+            lp = disguise(lp, bpm, bars)
         roots = [(r + shift) % 12 for r in bass_roots_per_bar(harm, bars, key_root)]
         loops[role] = dict(audio=lp, bars=bars, roots=roots, file=p, shift=shift, cons=cons, phrase=is_phrase)
         report.setdefault("boucles", {})[role] = {
@@ -616,16 +686,15 @@ def main():
     S = lambda name, bars, drums, sub, layers, cut_end=0: dict(name=name, bars=bars, drums=drums, sub=sub,
                                                               layers=[l for l in layers if l[0]], cut_end=cut_end)
     sections = [
-        S("intro", 8, False, None, [(lead, 0.85, dict(in_="lp", cut=1)), (worst, 1.0, dict(at=[4]))]),
-        S("couplet1", 16, True, shook, [(shook, 0.8, dict(in_="hp", chop=(8, 2), out="lp"))], cut_end=2),
-        S("refrain1", 8, True, lead, [(lead, 1.0, dict(cut=1)), (worst, 1.0, dict(at=[0, 4]))], cut_end=1),
-        S("couplet2", 16, True, shook, [(shook, 0.8, dict(in_="hp", chop=(4, 1), out="lp")),
-                                         (cream, 0.35, dict(bars=(8, 16), in_="hp"))], cut_end=2),
-        S("refrain2", 8, True, lead, [(lead, 1.0, {}), (worst, 1.0, dict(at=[0, 2, 4, 6]))], cut_end=0),
-        S("pont", 8, "half", ego or lead, [(ego or lead, 0.8, dict(in_="hp", out="lp")), (worst, 0.9, dict(at=[4]))],
-          cut_end=4),
-        S("refrain3", 8, True, lead, [(lead, 1.0, {}), (worst, 1.0, dict(at=[0, 4]))]),
-        S("outro", 8, "first4", None, [(lead, 0.85, dict(out="lp", fade="out")), (worst, 0.8, dict(at=[0]))]),
+        S("intro", 8, False, None, [(lead, 0.85, dict(in_="lp", out="throw")), (worst, 1.0, dict(at=[4]))]),
+        S("couplet1", 16, True, shook, [(shook, 0.8, dict(in_="swell", chop=(8, 2), out="throw"))]),
+        S("refrain1", 8, True, lead, [(lead, 1.0, dict(in_="swell", out="throw")), (worst, 1.0, dict(at=[0, 4]))]),
+        S("couplet2", 16, True, shook, [(shook, 0.8, dict(in_="swell", chop=(4, 1), out="throw")),
+                                         (cream, 0.35, dict(bars=(8, 16), in_="swell2", out="throw"))]),
+        S("refrain2", 8, True, lead, [(lead, 1.0, dict(in_="swell", out="throw")), (worst, 1.0, dict(at=[0, 4]))]),
+        S("pont", 8, "filtered4", ego or lead, [(ego or lead, 0.8, dict(in_="swell", out="throw")), (worst, 0.9, dict(at=[4]))]),
+        S("refrain3", 8, True, lead, [(lead, 1.0, dict(in_="swell")), (worst, 1.0, dict(at=[0, 4]))]),
+        S("outro", 8, "fadeout", None, [(lead, 0.85, dict(out="close", fade="out")), (worst, 0.8, dict(at=[0]))]),
     ]
     B = int(round(bar_seconds(bpm) * SR))
     beat = B // 4
@@ -663,6 +732,11 @@ def main():
             d0, d1 = (4 * B, n) if dr == "half" else (0, 4 * B) if dr == "first4" else (0, n)
             dseg = np.zeros((2, n), np.float32)
             dseg[:, d0:d1] = tile(drum_n, d1 - d0)
+            if dr == "filtered4":  # le beat continue, etouffe, puis s'ouvre
+                dseg[:, : 4 * B] = sweep(dseg[:, : 4 * B], "low", 400, 900) * 0.8
+                dseg[:, 3 * B: 4 * B] = sweep(dseg[:, 3 * B: 4 * B], "low", 900, 16000, curve=3)
+            if dr == "fadeout":
+                dseg *= np.concatenate([np.ones(4 * B), np.linspace(1, 0, n - 4 * B) ** 1.5])
             dseg *= gate(n, cut_rng)
             tracks["drums"][:, pos: pos + n] += dseg
             for r in range(int(np.ceil(bars / dbars))):
@@ -687,6 +761,10 @@ def main():
                 first = a0
             else:
                 first = 0
+            if o.get("in_") in ("swell", "swell2"):  # ouverture douce : passe-bas qui s'ouvre + volume qui monte
+                L = B * (2 if o["in_"] == "swell2" else 1)
+                a0 = first * B
+                seg[:, a0: a0 + L] = sweep(seg[:, a0: a0 + L], "low", 350, 16000, curve=1.8) * np.linspace(0.15, 1, L) ** 1.2
             if o.get("in_") == "hp":
                 L = B
                 seg[:, first * B: first * B + L] = sweep(seg[:, first * B: first * B + L], "high", 1500, 60)
@@ -694,6 +772,13 @@ def main():
                 seg = sweep(seg, "low", 500, 16000, curve=2.0)
             if o.get("out") == "lp":
                 seg[:, n - B:] = sweep(seg[:, n - B:], "low", 12000, 350)
+            if o.get("out") == "throw":  # fermeture + echo dub qui deborde sur la section suivante
+                tail = echo_throw(seg[:, n - 2 * beat: n - beat], bpm, beats=1)
+                seg[:, n - B:] = sweep(seg[:, n - B:], "low", 14000, 600, curve=0.7) * np.linspace(1, 0.0, B) ** 0.8
+                m = min(tail.shape[1], total - (pos + n - beat))
+                tracks[role][:, pos + n - beat: pos + n - beat + m] += tail[:, :m] * g
+            if o.get("out") == "close":
+                seg = sweep(seg, "low", 14000, 300, curve=1.5)
             if o.get("fade") == "out":
                 seg *= np.linspace(1, 0, n) ** 1.3
             rng = list(cut_rng) if role != lead or sec["name"] != "intro" else []

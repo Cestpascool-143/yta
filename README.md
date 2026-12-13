@@ -18,7 +18,7 @@ python3 build_track.py samples/ out/ --main shook --hook "d.r.e"
 ```
 
 Options : `--bpm 115`, `--drums iced`, `--tempo "mot-clé=BPM"` (forcer un tempo),
-`--bars "mot-clé=8"` (longueur de boucle), `--start "mot-clé=secondes"` (début de boucle dans l'original), `--loudest mot-clé` (prendre la phrase la plus forte comme motif ponctuel), `--no-key-match`, `--exclude mot-clé` (ignorer un fichier).
+`--bars "mot-clé=8"` (longueur de boucle), `--start "mot-clé=secondes"` (début de boucle dans l'original), `--loudest mot-clé` (prendre la phrase la plus forte comme motif ponctuel), `--shift "mot-clé=demi-tons"` (transposition forcée), `--no-key-match`, `--exclude mot-clé` (ignorer un fichier).
 
 Les rôles des refrains sont attribués par mot-clé : dès qu'un fichier contenant `D.R.E` avec la mélodie (piano/cordes) est présent dans `samples/` (sans `--exclude`), il devient la mélodie des refrains et C.R.E.A.M. passe en couche synthé.
 
@@ -31,17 +31,17 @@ Les rôles des refrains sont attribués par mot-clé : dès qu'un fichier conten
 
 ## Structure actuelle (171 s, -10,7 LUFS)
 
-Principe : un seul thème mélodique à la fois (pas d'effet mash-up), des respirations et des coupures franches entre les thèmes.
+Principe : un seul thème mélodique à la fois, le beat ne s'arrête jamais, les thèmes entrent par une ouverture de filtre et sortent par une fermeture de filtre + écho dub (croche pointée, ping-pong, réverb) qui déborde sur la section suivante.
+
+Still D.R.E. : riff de piano de l'intro (4 mesures), monté d'un demi-ton (Si♭ mineur, comme Shook Ones) et déguisé (pleurage de bande, saturation, bande passante réduite, réverb).
 
 | Début | Section | Mesures | Contenu |
 |---|---|---|---|
-| 0:00 | Intro | 8 | Riff piano de l'intro de Still D.R.E., le filtre s'ouvre progressivement ; phrase Worst Comes to Worst mesure 5 ; le piano s'arrête sur le dernier temps |
-| 0:17 | Couplet 1 | 16 | Shook Ones (entrée filtrée) + batterie + sub ; Shook Ones coupé 2 temps à la mesure 8 ; dernière mesure qui se referme, batterie et sub coupés sur les 2 derniers temps |
-| 0:50 | Refrain 1 | 8 | Still D.R.E. + phrases Worst Comes to Worst (mesures 1 et 5) + batterie + sub ; 1 temps de silence avant le couplet |
-| 1:07 | Couplet 2 | 16 | Shook Ones (respiration d'1 temps toutes les 4 mesures) ; synthé C.R.E.A.M. discret sur la 2e moitié ; même sortie que le couplet 1 |
-| 1:40 | Refrain 2 | 8 | Still D.R.E. + Worst Comes to Worst toutes les 2 mesures + batterie + sub |
-| 1:57 | Pont | 8 | Ego seul, batterie et sub sur la 2e moitié ; phrase Worst Comes to Worst mesure 5 ; dernière mesure en break |
+| 0:00 | Intro | 8 | Piano Still D.R.E. qui s'ouvre progressivement ; phrase Worst Comes to Worst mesure 5 ; sortie en écho |
+| 0:17 | Couplet 1 | 16 | Shook Ones (entrée filtrée) + batterie + sub ; respiration de 2 temps mesure 8 ; sortie en écho |
+| 0:50 | Refrain 1 | 8 | Still D.R.E. + Worst Comes to Worst (mesures 1 et 5) + batterie + sub |
+| 1:07 | Couplet 2 | 16 | Shook Ones (respiration d'1 temps toutes les 4 mesures) ; synthé C.R.E.A.M. qui entre sur 2 mesures en 2e moitié |
+| 1:40 | Refrain 2 | 8 | Still D.R.E. + Worst Comes to Worst (mesures 1 et 5) + batterie + sub |
+| 1:57 | Pont | 8 | Ego ; batterie étouffée 4 mesures puis qui s'ouvre ; Worst Comes to Worst mesure 5 |
 | 2:14 | Refrain 3 | 8 | Still D.R.E. + Worst Comes to Worst + batterie + sub |
-| 2:30 | Outro | 8 | Still D.R.E. qui se referme en fondu, batterie sur les 4 premières mesures |
-
-Boucles : Shook Ones 8 mesures (0:08,8 de l'original), Still D.R.E. 4 mesures du riff d'intro (0:00, piano seul), C.R.E.A.M. 4 mesures (1:04,7, -3 demi-tons), Ego 8 mesures (0:15,6), Worst Comes to Worst phrase de 2 mesures (la plus forte du fichier, accordée sur Still D.R.E.).
+| 2:30 | Outro | 8 | Still D.R.E. qui se referme en fondu, batterie qui s'éteint sur les 4 dernières mesures |
