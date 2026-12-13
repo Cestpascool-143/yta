@@ -129,6 +129,10 @@ def best_loop(y, downbeats, bpm, bars_options=(16, 8, 4), prefer=None):
     total = len(mono) / SR
     chroma = librosa.feature.chroma_cqt(y=mono, sr=SR, hop_length=1024)
     fr = lambda t: min(int(t * SR / 1024), chroma.shape[1] - 1)
+    # niveau de reference : passages forts du fichier (90e centile des mesures)
+    nb = int(len(mono) / (bar * SR))
+    bar_rms = np.array([np.sqrt(np.mean(b ** 2) + 1e-12) for b in np.array_split(mono[: int(nb * bar * SR)], max(nb, 1))])
+    ref = np.percentile(bar_rms, 90)
     best = None
     for bars in bars_options:
         if prefer and bars != prefer:
@@ -141,6 +145,8 @@ def best_loop(y, downbeats, bpm, bars_options=(16, 8, 4), prefer=None):
             per_bar = np.array([np.sqrt(np.mean(b ** 2) + 1e-12) for b in np.array_split(seg, bars)])
             if per_bar.min() < 0.15 * per_bar.max():
                 continue  # trou / break dans la boucle
+            if per_bar.mean() < 0.4 * ref:
+                continue  # passage trop faible (intro, fin, silence)
             stability = 1 - min(1, per_bar.std() / (per_bar.mean() + 1e-9))
             # Continuite harmonique : la fin de boucle ressemble-t-elle au debut ?
             a = chroma[:, fr(t0): fr(t0 + bar)].mean(1)
@@ -391,9 +397,9 @@ def sidechain(y, kicks_abs, depth=0.6, release=0.12):
     return y * env
 
 
-def normalize_rms(y, target_db):
+def normalize_rms(y, target_db, max_gain_db=20):
     rms = np.sqrt(np.mean(y ** 2) + 1e-12)
-    return y * (10 ** (target_db / 20) / rms)
+    return y * min(10 ** (target_db / 20) / rms, 10 ** (max_gain_db / 20))
 
 
 def limiter(y, ceiling_db=-1.0, look=0.004, release=0.06):
@@ -437,6 +443,7 @@ def main():
     ap.add_argument("--main", default=None, help="mot-cle du sample principal (couplets)")
     ap.add_argument("--hook", default=None, help="mot-cle du sample du refrain")
     ap.add_argument("--no-key-match", action="store_true")
+    ap.add_argument("--exclude", action="append", default=[], help="mot-cle d'un fichier a ignorer")
     ap.add_argument("--tempo", action="append", default=[], help="forcer un tempo : mot-cle=BPM")
     ap.add_argument("--bars", action="append", default=[], help="longueur de boucle : role=4|8|16 (main, hook, extra0...)")
     args = ap.parse_args()
@@ -446,7 +453,11 @@ def main():
     bpm = args.bpm
     out = Path(args.out)
     cache = out / "_cache"
+    import shutil
+    for sub_dir in ("loops", "stems"):
+        shutil.rmtree(out / sub_dir, ignore_errors=True)
     files = sorted(p for p in Path(args.samples).iterdir() if p.suffix.lower() in AUDIO_EXT)
+    files = [p for p in files if not any(k.lower() in p.name.lower() for k in args.exclude)]
     if not files:
         sys.exit(f"Aucun fichier audio dans {args.samples}")
     match = lambda kw: next((p for p in files if kw and kw.lower() in p.stem.lower().replace("_", " ").replace("-", " ")), None)
@@ -543,15 +554,22 @@ def main():
     # ---- Arrangement : (nom, mesures, batterie, harmonie du sub, {role: gain})
     ex = [k for k in loops if k.startswith("extra")]
     pick = lambda i: ex[i % len(ex)] if ex else None
+    # Roles par mot-cle (absent -> couche ignoree)
+    def R(kw):
+        kw = kw.lower()
+        return next((r for r, v in loops.items() if kw in v["file"].stem.lower()), None)
+    dre, cream, ego, worst = R("d.r.e"), R("c.r.e.a.m"), R("ego"), R("worst")
+    lead = dre or cream or "hook"          # melodie phare des refrains
+    synth = cream if lead != cream else None
     sections = [
-        ("intro", 8, False, None, {"main": 0.9, pick(2): 0.5}),
-        ("couplet1", 16, True, "main", {"main": 1.0}),
-        ("refrain1", 8, True, "hook", {"hook": 1.0}),
-        ("couplet2", 16, True, "main", {"main": 0.9, pick(0): 0.55}),
-        ("refrain2", 8, True, "hook", {"hook": 1.0, pick(2): 0.45}),
-        ("pont", 8, "half", pick(1) or "hook", {pick(1) or "hook": 0.9}),
-        ("refrain3", 8, True, "hook", {"hook": 1.0, "main": 0.45}),
-        ("outro", 8, False, None, {"main": 0.9}),
+        ("intro", 8, False, None, {lead: 0.8, synth: 0.6, worst: 0.4}),
+        ("couplet1", 16, True, "main", {"main": 1.0, cream: 0.45}),
+        ("refrain1", 8, True, lead, {lead: 1.0, synth: 0.6}),
+        ("couplet2", 16, True, "main", {"main": 0.9, cream: 0.55, dre: 0.35}),
+        ("refrain2", 8, True, lead, {lead: 1.0, synth: 0.6, worst: 0.4}),
+        ("pont", 8, "half", ego or lead, {ego or lead: 0.9, cream: 0.4}),
+        ("refrain3", 8, True, lead, {lead: 1.0, synth: 0.65, "main": 0.4}),
+        ("outro", 8, False, None, {lead: 0.9, synth: 0.5}),
     ]
     B = int(round(bar_seconds(bpm) * SR))
     total = sum(s[1] for s in sections) * B
@@ -572,7 +590,7 @@ def main():
                 kick_samples += [pos + (r * dbars * 16 + k) * B // 16 for k in kicks1
                                  if d0 <= (r * dbars * 16 + k) * B // 16 < n]
         for role, g in layers.items():
-            if role is None:
+            if role is None or role not in loop_n:
                 continue
             seg = tile(loop_n[role], n) * g
             if name == "intro":
