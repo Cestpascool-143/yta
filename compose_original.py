@@ -55,13 +55,43 @@ NODS = [
     # (etiquette, dossier cache, debut (s, grille 115), mesures source, section, mesure de depart,
     #  mesures jouees (boucle), effet, niveau dB RMS)
     ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "intro", 4, 4, "lofi", -25),
-    ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "couplet1", 0, 16, "lofi", -17),
-    ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain1", 0, 8, "warm", -16),
-    ("WORST", "worst_comes_to_worst", 0.72, 2, "couplet2", 0, 16, "warm", -17),
-    ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain2", 0, 8, "warm", -16),
+    ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "couplet1", 0, 24, "lofi", -17),
+    ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain1", 0, 12, "warm", -16),
+    ("WORST", "worst_comes_to_worst", 0.72, 2, "couplet2", 0, 24, "warm", -17),
+    ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain2", 0, 12, "warm", -16),
     ("SHOOKONES", "shook_ones", 7.187, 4, "pont", 0, 4, "radio", -25),
-    ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain3", 0, 8, "warm", -16),
+    ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "couplet3", 0, 16, "lofi", -18),
+    ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain3", 0, 12, "warm", -16),
     ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "outro", 0, 4, "lofi", -25),
+]
+
+# Coupures rythmiques (section, mesure, temps de debut, nb de temps, elements coupes)
+#   kick = graves de la batterie + basse sub, snare = caisse claire, hat = charleston,
+#   stop = tout (batterie + basse) -> effet de reprise sur le temps suivant
+CUTS = [
+    ("couplet1", 7, 2, 2, "stop"),
+    ("couplet1", 11, 0, 8, "hat"),
+    ("couplet1", 15, 0, 4, "snare"), ("couplet1", 15, 2, 2, "kick"),
+    ("couplet1", 19, 0, 2, "kick"),
+    ("couplet1", 23, 3, 1, "stop"),
+    ("refrain1", 3, 0, 4, "hat"),
+    ("refrain1", 7, 2, 2, "snare"),
+    ("refrain1", 11, 2, 2, "stop"),
+    ("couplet2", 0, 0, 8, "kick"),          # couplet 2 demarre sans kick ni basse : reprise mesure 3
+    ("couplet2", 7, 2, 2, "stop"),
+    ("couplet2", 12, 0, 8, "snare"),
+    ("couplet2", 15, 3, 1, "stop"),
+    ("couplet2", 19, 0, 4, "hat"), ("couplet2", 19, 2, 2, "kick"),
+    ("couplet2", 23, 2, 2, "stop"),
+    ("refrain2", 5, 0, 4, "hat"),
+    ("refrain2", 11, 3, 1, "stop"),
+    ("couplet3", 0, 0, 4, "snare"), ("couplet3", 0, 0, 4, "hat"),
+    ("couplet3", 7, 2, 2, "stop"),
+    ("couplet3", 11, 0, 4, "hat"), ("couplet3", 11, 2, 2, "snare"),
+    ("couplet3", 15, 2, 2, "stop"),
+    ("refrain3", 3, 2, 2, "kick"),
+    ("refrain3", 7, 0, 4, "hat"),
+    ("refrain3", 11, 2, 2, "snare"),
 ]
 
 USE_LEAD = False  # lead synthe des refrains retire (remplace par la boucle C.R.E.A.M.)
@@ -278,7 +308,8 @@ def main():
     ap.add_argument("samples")
     ap.add_argument("out")
     ap.add_argument("--bpm", type=float, default=105)
-    ap.add_argument("--no-nods", action="store_true", help="sans les clins d'oeil aux samples")
+    ap.add_argument("--no-nods", action="store_true", help="sans les boucles de samples")
+    ap.add_argument("--no-cuts", action="store_true", help="sans les coupures rythmiques")
     args = ap.parse_args()
     bpm = args.bpm
     out = Path(args.out)
@@ -294,14 +325,15 @@ def main():
     kicks1 = bt.kick_grid(drum_loop, bpm, dbars)
     bt.log(f"batterie Iced Tea : {src_bpm:.2f} BPM -> {bpm} BPM, kicks {kicks1}")
 
-    sections = [  # nom, mesures, progression, batterie
+    sections = [  # nom, mesures, progression, batterie   (124 mesures ~ 4 min 43 a 105 BPM)
         ("intro", 8, VERSE, None),
-        ("couplet1", 16, VERSE, "full"),
-        ("refrain1", 8, HOOK, "full"),
-        ("couplet2", 16, VERSE, "full"),
-        ("refrain2", 8, HOOK, "full"),
+        ("couplet1", 24, VERSE, "full"),
+        ("refrain1", 12, HOOK, "full"),
+        ("couplet2", 24, VERSE, "full"),
+        ("refrain2", 12, HOOK, "full"),
         ("pont", 8, BRIDGE, "filtered4"),
-        ("refrain3", 8, HOOK, "full"),
+        ("couplet3", 16, VERSE, "full"),
+        ("refrain3", 12, HOOK, "full"),
         ("outro", 8, VERSE, "fadeout"),
     ]
     total_bars = sum(s[1] for s in sections)
@@ -411,7 +443,7 @@ def main():
     for nm in ("refrain1", "refrain2", "refrain3"):
         a, _ = sec[nm]  # la nappe s'ouvre sur la mesure precedant le refrain
         T["pad"][:, a: a + B] = bt.sweep(T["pad"][:, a: a + B], "low", 300, 16000, curve=1.5)
-    for nm in ("couplet1", "couplet2"):  # piano qui revient en s'ouvrant sur 1 mesure
+    for nm in ("couplet1", "couplet2", "couplet3"):  # piano qui revient en s'ouvrant sur 1 mesure
         a, _ = sec[nm]
         T["keys"][:, a: a + B] = bt.sweep(T["keys"][:, a: a + B], "low", 600, 16000, curve=1.6)
 
@@ -469,6 +501,39 @@ def main():
             act = np.abs(T[k]).max(0) > 1e-4
             r = np.sqrt(np.mean(T[k][:, act] ** 2)) + 1e-9 if act.any() else 1
             T[k] = T[k] * (10 ** (db / 20) / r)
+    # ---------------- coupures rythmiques (batterie separee en 3 bandes, a phase nulle)
+    if not args.no_cuts:
+        dr = T["drums"]
+        low = bt.filt(dr, "low", 120)
+        high = bt.filt(dr, "high", 6000)
+        mid = dr - low - high
+        n_ = dr.shape[1]
+        gk, gs, gh = np.ones(n_), np.ones(n_), np.ones(n_)
+        r = int(0.005 * SR)
+
+        def mute(g, s0, s1):
+            s0, s1 = max(0, s0), min(n_, s1)
+            g[s0:s1] = 0
+            a0 = max(0, s0 - r); g[a0:s0] = np.minimum(g[a0:s0], np.linspace(1, 0, s0 - a0))
+            b1 = min(n_, s1 + r); g[s1:b1] = np.minimum(g[s1:b1], np.linspace(0, 1, b1 - s1))
+
+        cut_ranges = []
+        for where, bar_i, b0, nbeats, what in CUTS:
+            s0 = sec[where][0] + bar_i * B + b0 * beat
+            s1 = s0 + nbeats * beat
+            if what in ("kick", "stop"):
+                mute(gk, s0, s1); cut_ranges.append((s0, s1))
+            if what in ("snare", "stop"):
+                mute(gs, s0, s1)
+            if what in ("hat", "stop"):
+                mute(gh, s0, s1)
+        T["drums"] = (low * gk + mid * gs + high * gh).astype(np.float32)
+        T["sub"] = T["sub"] * gk  # la basse suit le kick
+        kick_samples = [k for k in kick_samples if not any(a0 <= k < a1 for a0, a1 in cut_ranges)]
+        cuts_report = [{"section": w, "mesure": bi + 1, "temps": b0 + 1, "duree_temps": nb, "coupe": wh}
+                       for w, bi, b0, nb, wh in CUTS]
+    else:
+        cuts_report = []
     T["sub"] = bt.sidechain(T["sub"], kick_samples, depth=0.35, release=0.08)
     for k in ("keys", "pad", "pluck", "vox", "nods"):
         T[k] = bt.sidechain(T[k], kick_samples, depth=0.2, release=0.15)
@@ -507,7 +572,7 @@ def main():
 
     rep = {"bpm": bpm, "tonalite": "Fa mineur", "batterie": {"source": "Iced Tea", "tempo_original": round(src_bpm, 2),
            "kicks_doubles_croches": kicks1}, "structure": marks, "duree_s": round(end / SR, 1),
-           "progressions": {"couplet": VERSE, "refrain": HOOK, "pont": BRIDGE}, "clins_doeil": nods_report}
+           "progressions": {"couplet": VERSE, "refrain": HOOK, "pont": BRIDGE}, "clins_doeil": nods_report, "coupures": cuts_report}
     (out / "rapport.json").write_text(json.dumps(rep, indent=2, ensure_ascii=False))
 
     # ---------------- pack Koala (WAV 16 bits)

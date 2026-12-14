@@ -43,7 +43,7 @@
     },
     {
       "section": "couplet1",
-      "mesures": 16,
+      "mesures": 24,
       "debut_s": 18.29,
       "accords": [
         "Fm9",
@@ -54,8 +54,8 @@
     },
     {
       "section": "refrain1",
-      "mesures": 8,
-      "debut_s": 54.86,
+      "mesures": 12,
+      "debut_s": 73.14,
       "accords": [
         "Dbmaj9",
         "Ebadd9",
@@ -65,8 +65,8 @@
     },
     {
       "section": "couplet2",
-      "mesures": 16,
-      "debut_s": 73.14,
+      "mesures": 24,
+      "debut_s": 100.57,
       "accords": [
         "Fm9",
         "Dbmaj9",
@@ -76,8 +76,8 @@
     },
     {
       "section": "refrain2",
-      "mesures": 8,
-      "debut_s": 109.71,
+      "mesures": 12,
+      "debut_s": 155.43,
       "accords": [
         "Dbmaj9",
         "Ebadd9",
@@ -88,7 +88,7 @@
     {
       "section": "pont",
       "mesures": 8,
-      "debut_s": 128.0,
+      "debut_s": 182.86,
       "accords": [
         "Bbm9",
         "Bbm9",
@@ -97,9 +97,20 @@
       ]
     },
     {
+      "section": "couplet3",
+      "mesures": 16,
+      "debut_s": 201.14,
+      "accords": [
+        "Fm9",
+        "Dbmaj9",
+        "Bbm9",
+        "C7b9"
+      ]
+    },
+    {
       "section": "refrain3",
-      "mesures": 8,
-      "debut_s": 146.29,
+      "mesures": 12,
+      "debut_s": 237.71,
       "accords": [
         "Dbmaj9",
         "Ebadd9",
@@ -110,7 +121,7 @@
     {
       "section": "outro",
       "mesures": 8,
-      "debut_s": 164.57,
+      "debut_s": 265.14,
       "accords": [
         "Fm9",
         "Dbmaj9",
@@ -119,7 +130,7 @@
       ]
     }
   ],
-  "duree_s": 187.4,
+  "duree_s": 288.0,
   "progressions": {
     "couplet": [
       "Fm9",
@@ -154,7 +165,7 @@
       "sample": "STILLDRE",
       "section": "couplet1",
       "mesure": 1,
-      "mesures": 16,
+      "mesures": 24,
       "transposition_demi_tons": 0,
       "effet": "lofi",
       "debut_s": 18.29
@@ -163,28 +174,28 @@
       "sample": "CREAM",
       "section": "refrain1",
       "mesure": 1,
-      "mesures": 8,
+      "mesures": 12,
       "transposition_demi_tons": -1,
       "effet": "warm",
-      "debut_s": 54.86
+      "debut_s": 73.14
     },
     {
       "sample": "WORST",
       "section": "couplet2",
       "mesure": 1,
-      "mesures": 16,
+      "mesures": 24,
       "transposition_demi_tons": -3,
       "effet": "warm",
-      "debut_s": 73.14
+      "debut_s": 100.57
     },
     {
       "sample": "CREAM",
       "section": "refrain2",
       "mesure": 1,
-      "mesures": 8,
+      "mesures": 12,
       "transposition_demi_tons": -1,
       "effet": "warm",
-      "debut_s": 109.71
+      "debut_s": 155.43
     },
     {
       "sample": "SHOOKONES",
@@ -193,16 +204,25 @@
       "mesures": 4,
       "transposition_demi_tons": 0,
       "effet": "radio",
-      "debut_s": 128.0
+      "debut_s": 182.86
+    },
+    {
+      "sample": "STILLDRE",
+      "section": "couplet3",
+      "mesure": 1,
+      "mesures": 16,
+      "transposition_demi_tons": 0,
+      "effet": "lofi",
+      "debut_s": 201.14
     },
     {
       "sample": "CREAM",
       "section": "refrain3",
       "mesure": 1,
-      "mesures": 8,
+      "mesures": 12,
       "transposition_demi_tons": -1,
       "effet": "warm",
-      "debut_s": 146.29
+      "debut_s": 237.71
     },
     {
       "sample": "STILLDRE",
@@ -211,7 +231,198 @@
       "mesures": 4,
       "transposition_demi_tons": 0,
       "effet": "lofi",
-      "debut_s": 164.57
+      "debut_s": 265.14
+    }
+  ],
+  "coupures": [
+    {
+      "section": "couplet1",
+      "mesure": 8,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "stop"
+    },
+    {
+      "section": "couplet1",
+      "mesure": 12,
+      "temps": 1,
+      "duree_temps": 8,
+      "coupe": "hat"
+    },
+    {
+      "section": "couplet1",
+      "mesure": 16,
+      "temps": 1,
+      "duree_temps": 4,
+      "coupe": "snare"
+    },
+    {
+      "section": "couplet1",
+      "mesure": 16,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "kick"
+    },
+    {
+      "section": "couplet1",
+      "mesure": 20,
+      "temps": 1,
+      "duree_temps": 2,
+      "coupe": "kick"
+    },
+    {
+      "section": "couplet1",
+      "mesure": 24,
+      "temps": 4,
+      "duree_temps": 1,
+      "coupe": "stop"
+    },
+    {
+      "section": "refrain1",
+      "mesure": 4,
+      "temps": 1,
+      "duree_temps": 4,
+      "coupe": "hat"
+    },
+    {
+      "section": "refrain1",
+      "mesure": 8,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "snare"
+    },
+    {
+      "section": "refrain1",
+      "mesure": 12,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "stop"
+    },
+    {
+      "section": "couplet2",
+      "mesure": 1,
+      "temps": 1,
+      "duree_temps": 8,
+      "coupe": "kick"
+    },
+    {
+      "section": "couplet2",
+      "mesure": 8,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "stop"
+    },
+    {
+      "section": "couplet2",
+      "mesure": 13,
+      "temps": 1,
+      "duree_temps": 8,
+      "coupe": "snare"
+    },
+    {
+      "section": "couplet2",
+      "mesure": 16,
+      "temps": 4,
+      "duree_temps": 1,
+      "coupe": "stop"
+    },
+    {
+      "section": "couplet2",
+      "mesure": 20,
+      "temps": 1,
+      "duree_temps": 4,
+      "coupe": "hat"
+    },
+    {
+      "section": "couplet2",
+      "mesure": 20,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "kick"
+    },
+    {
+      "section": "couplet2",
+      "mesure": 24,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "stop"
+    },
+    {
+      "section": "refrain2",
+      "mesure": 6,
+      "temps": 1,
+      "duree_temps": 4,
+      "coupe": "hat"
+    },
+    {
+      "section": "refrain2",
+      "mesure": 12,
+      "temps": 4,
+      "duree_temps": 1,
+      "coupe": "stop"
+    },
+    {
+      "section": "couplet3",
+      "mesure": 1,
+      "temps": 1,
+      "duree_temps": 4,
+      "coupe": "snare"
+    },
+    {
+      "section": "couplet3",
+      "mesure": 1,
+      "temps": 1,
+      "duree_temps": 4,
+      "coupe": "hat"
+    },
+    {
+      "section": "couplet3",
+      "mesure": 8,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "stop"
+    },
+    {
+      "section": "couplet3",
+      "mesure": 12,
+      "temps": 1,
+      "duree_temps": 4,
+      "coupe": "hat"
+    },
+    {
+      "section": "couplet3",
+      "mesure": 12,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "snare"
+    },
+    {
+      "section": "couplet3",
+      "mesure": 16,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "stop"
+    },
+    {
+      "section": "refrain3",
+      "mesure": 4,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "kick"
+    },
+    {
+      "section": "refrain3",
+      "mesure": 8,
+      "temps": 1,
+      "duree_temps": 4,
+      "coupe": "hat"
+    },
+    {
+      "section": "refrain3",
+      "mesure": 12,
+      "temps": 3,
+      "duree_temps": 2,
+      "coupe": "snare"
     }
   ]
 }

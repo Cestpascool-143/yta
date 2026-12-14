@@ -72,18 +72,29 @@ re-découpée à 105 BPM et la basse sub :
 
 Sorties : `out105/morceau_105bpm.mp3`, `stems/`, `loops/`, `koala_105_loops.zip`, `koala_105_stems.zip`.
 
-### Boucles de samples (version 105 BPM)
+### Structure (version 105 BPM, 124 mesures, 4 min 48)
 
-Les boucles sont recalées à 105 BPM, accordées sur les accords écrits à l'endroit où elles jouent, avec entrée/sortie
-par filtre + volume sur 1 mesure. Les couplets et refrains tournent sur des boucles longues pour poser un texte dessus :
-
-| Où | Sample | Durée | Traitement |
+| Début | Section | Mesures | Boucle de sample |
 |---|---|---|---|
-| Intro, mesures 5-8 | Riff piano de l'intro de Still D.R.E. | 4 mesures | lo-fi, discret |
-| Couplet 1 | Riff piano Still D.R.E. | 16 mesures | lo-fi ; piano électrique en accords tenus discrets |
-| Refrains 1, 2, 3 | Synthé C.R.E.A.M. (-1 demi-ton) | 8 mesures chacun | adouci ; plus de lead synthé, de nappe ni de piano |
-| Couplet 2 | Phrase Worst Comes to Worst (-3 demi-tons) | 16 mesures | adouci ; piano électrique léger, plus d'arpège |
-| Pont, mesures 1-4 | Shook Ones | 4 mesures | « radio », discret |
-| Outro, mesures 1-4 | Riff piano Still D.R.E. | 4 mesures | lo-fi, discret |
+| 0:00 | Intro | 8 | Still D.R.E. discret (mesures 5-8) |
+| 0:18 | Couplet 1 | 24 | Still D.R.E. (lo-fi) + piano électrique en accords tenus |
+| 1:13 | Refrain 1 | 12 | C.R.E.A.M. |
+| 1:40 | Couplet 2 | 24 | Worst Comes to Worst + piano électrique léger |
+| 2:35 | Refrain 2 | 12 | C.R.E.A.M. |
+| 3:02 | Pont | 8 | Shook Ones discret, chœurs « ou », batterie étouffée |
+| 3:21 | Couplet 3 | 16 | Still D.R.E. (lo-fi) + piano électrique léger |
+| 3:57 | Refrain 3 | 12 | C.R.E.A.M. |
+| 4:25 | Outro | 8 | Still D.R.E. discret, batterie qui s'éteint |
 
-`--no-nods` pour la version sans samples. Le lead synthé et l'arpège sont désactivés (`USE_LEAD`, `USE_ARP`).
+Les boucles sont recalées à 105 BPM, accordées sur les accords écrits à l'endroit où elles jouent
+(C.R.E.A.M. -1 demi-ton, Worst Comes to Worst -3, Still D.R.E. et Shook Ones tels quels), entrée/sortie par filtre + volume.
+
+### Coupures rythmiques
+
+La batterie est séparée en 3 bandes (graves = kick, médiums = caisse claire, aigus = charleston) ; la basse sub suit le kick.
+Coupures (table `CUTS` dans `compose_original.py`, `--no-cuts` pour les retirer) :
+
+- **Arrêts complets avec reprise** (batterie + basse) : fins des mesures 8 et 24 du couplet 1, 8/16/24 du couplet 2, 8/16 du couplet 3, fin des refrains 1 et 2
+- **Charleston coupé** : couplet 1 mes. 12-13, refrain 1 mes. 4, couplet 2 mes. 20, refrain 2 mes. 6, couplet 3 mes. 1 et 12, refrain 3 mes. 8
+- **Caisse claire coupée** : couplet 1 mes. 16, refrain 1 mes. 8 (temps 3-4), couplet 2 mes. 13-14, couplet 3 mes. 1 et 12, refrain 3 mes. 12
+- **Kick + basse coupés** : couplet 1 mes. 16 et 20, couplet 2 mes. 1-2 (le couplet démarre sans kick ni basse, reprise mesure 3), couplet 2 mes. 20, refrain 3 mes. 4
