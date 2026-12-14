@@ -52,12 +52,20 @@ BRIDGE = ["Bbm9", "Bbm9", "Gbmaj7", "C7b9"]
 # Clins d'oeil (boucles deja calees a 115 BPM dans out/_cache, debut en s sur cette grille)
 #   (etiquette, dossier cache, debut, mesures, section, mesure de depart, effet)
 NODS = [
-    ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "intro", 4, "lofi"),
-    ("CREAM", "C.R.E.A.M.", 50.678, 4, "couplet1", 8, "radio"),
-    ("SHOOKONES", "shook_ones", 7.187, 4, "pont", 0, "radio"),
-    ("CREAM", "C.R.E.A.M.", 50.678, 4, "couplet2", 4, "radio"),
-    ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "outro", 0, "lofi"),
+    # (etiquette, dossier cache, debut (s, grille 115), mesures source, section, mesure de depart,
+    #  mesures jouees (boucle), effet, niveau dB RMS)
+    ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "intro", 4, 4, "lofi", -25),
+    ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "couplet1", 0, 16, "lofi", -17),
+    ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain1", 0, 8, "warm", -16),
+    ("WORST", "worst_comes_to_worst", 0.72, 2, "couplet2", 0, 16, "warm", -17),
+    ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain2", 0, 8, "warm", -16),
+    ("SHOOKONES", "shook_ones", 7.187, 4, "pont", 0, 4, "radio", -25),
+    ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain3", 0, 8, "warm", -16),
+    ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "outro", 0, 4, "lofi", -25),
 ]
+
+USE_LEAD = False  # lead synthe des refrains retire (remplace par la boucle C.R.E.A.M.)
+USE_ARP = False   # arpege retire (couplet 2 sur Worst Comes to Worst)
 
 # Melodie du refrain : (pas de double-croche, duree en pas, note MIDI) sur 8 mesures
 LEAD = [
@@ -330,28 +338,32 @@ def main():
         # ---------------- piano electrique
         for i, c in enumerate(chords):
             tb = t_sec + i * bar_s
-            if name.startswith("refrain") or name == "pont":
+            if name.startswith("refrain"):
+                hits = []  # les refrains reposent sur la boucle C.R.E.A.M.
+            elif name == "pont":
                 hits = [(0, 6, 0.85), (7, 9, 0.7)]
             elif name in ("intro", "outro"):
                 hits = [(0, 14, 0.75)]
+            elif name == "couplet1":
+                hits = [(0, 15, 0.45)]  # accords tenus, discrets, sous Still D.R.E.
             else:
-                hits = [(0, 5, 0.9), (6, 3, 0.6), (10, 6, 0.75)] if i % 2 == 0 else [(0, 8, 0.85), (11, 5, 0.65)]
+                hits = [(0, 5, 0.6), (6, 3, 0.4), (10, 6, 0.5)] if i % 2 == 0 else [(0, 8, 0.55), (11, 5, 0.45)]
             for st, ln, v in hits:
                 for j, m in enumerate(CH[c]):
                     hum = rng.uniform(0, 0.012) + j * 0.006  # accord legerement egrene
                     place(T["keys"], epiano(hz(m), ln * step, v * rng.uniform(0.85, 1)), tb + st * step + hum,
                           pan=-0.35 + 0.17 * j, gain=0.35)
         # ---------------- nappe
-        if name.startswith("refrain") or name == "pont" or name == "outro":
+        if name in ("pont", "outro"):
             for i, c in enumerate(chords):
                 for j, m in enumerate(CH[c][1:]):
                     place(T["pad"], pad_note(hz(m + 12), bar_s), t_sec + i * bar_s, pan=(-0.6, -0.2, 0.2, 0.6)[j], gain=0.3)
         # ---------------- lead (melodie du refrain)
-        if name.startswith("refrain"):
+        if USE_LEAD and name.startswith("refrain"):
             mel = [(s_, l_, m_ + (12 if name == "refrain3" and s_ >= 64 else 0)) for s_, l_, m_ in LEAD]
             lead_mono += lead_line(mel, t_sec, step, total)
         # ---------------- arpege (2e moitie du couplet 2)
-        if name == "couplet2":
+        if USE_ARP and name == "couplet2":
             pattern = [0, 2, 4, 3, 1, 3, 4, 2]
             for i in range(8, 16):
                 notes = CH[chords[i]]
@@ -407,7 +419,7 @@ def main():
     nod_loops = {}
     if not args.no_nods:
         cache_dirs = {p.name: p for p in cache.iterdir()}
-        for label, prefix, t115, nbars, where, bar_off, style in NODS:
+        for label, prefix, t115, nbars, where, bar_off, play_bars, style, level in NODS:
             cd = next((p for nm, p in sorted(cache_dirs.items()) if nm.startswith(prefix)), None)
             if cd is None:
                 bt.log("clin d'oeil ignore (cache absent) :", label)
@@ -424,24 +436,30 @@ def main():
             shift, cons = bt.best_shift(bt.filt(seg, "high", 110), ref, max_shift=6)
             x = bt.rubberband(seg, tempo=bpm / 115, semitones=shift)
             x = np.pad(x, ((0, 0), (0, max(0, n - x.shape[1]))))[:, :n]
-            x = bt.filt(x, "high", 110)
+            x = bt.fade(bt.filt(x, "high", 110), 3, 8)
             if style == "lofi":
                 x = bt.filt(bt.disguise(x, bpm, nbars), "low", 5000, order=2)
+            elif style == "warm":  # boucle pleine, juste adoucie
+                x = bt.filt(bt.filt(x, "high", 150, order=2), "low", 7500, order=2)
             else:  # "radio" : souvenir lointain, bande etroite
                 x = bt.filt(bt.filt(x, "high", 380, order=2), "low", 3200, order=2)
                 x = np.tanh(2 * x / (np.abs(x).max() + 1e-9)) * (np.abs(x).max() / 2)
+            unit = x.copy()
+            n = play_bars * B
+            x = bt.tile(x, n)  # la boucle tourne sur toute la duree voulue
             # apparition / disparition en douceur (filtre + volume sur 1 mesure)
             x[:, :B] = bt.sweep(x[:, :B], "low", 300, 9000, curve=1.5) * np.linspace(0, 1, B) ** 1.5
             x[:, n - B:] = bt.sweep(x[:, n - B:], "low", 9000, 300, curve=0.8) * np.linspace(1, 0, B) ** 1.2
             act = np.abs(x).max(0) > 1e-4
-            x = x * (10 ** (-27 / 20) / (np.sqrt(np.mean(x[:, act] ** 2)) + 1e-9))
+            g_ = 10 ** (level / 20) / (np.sqrt(np.mean(x[:, act] ** 2)) + 1e-9)
+            x, unit = x * g_, unit * g_
             x = bt.reverb(x, wet=0.35, seconds=2.4)
             m = min(x.shape[1], total - a)
             T["nods"][:, a: a + m] += x[:, :m]
-            nod_loops.setdefault(label, x[:, :n])
-            nods_report.append({"sample": label, "section": where, "mesure": bar_off + 1, "mesures": nbars,
+            nod_loops.setdefault(f"{label}_{nbars}bars", unit)
+            nods_report.append({"sample": label, "section": where, "mesure": bar_off + 1, "mesures": play_bars,
                                 "transposition_demi_tons": shift, "effet": style, "debut_s": round(a / SR, 2)})
-            bt.log(f"clin d'oeil {label} : {where} mesure {bar_off + 1}, {shift:+d} demi-tons, effet {style}")
+            bt.log(f"{label} : {where} mesure {bar_off + 1}, {play_bars} mesures, {shift:+d} demi-tons, effet {style}")
 
     # ---------------- niveaux, sidechain, mix, master
     T = {k: v[:, :end] for k, v in T.items()}
@@ -461,8 +479,10 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     names = {"drums": "S1_DRUMS_IcedTea", "sub": "S2_BASS_sub", "keys": "S3_KEYS_epiano", "pad": "S4_PAD",
              "lead": "S5_LEAD_synth", "pluck": "S6_PLUCK_arp", "vox": "S7_VOX_choeurs", "fx": "S8_FX_vinyle",
-             "nods": "S9_CLINS_DOEIL_StillDre_ShookOnes_Cream"}
+             "nods": "S9_SAMPLES_StillDre_Cream_Worst_Shook"}
     for k, v in T.items():
+        if np.abs(v).max() < 1e-5:
+            continue  # piste vide (ex. lead retire)
         bt.save(out / "stems" / f"{names[k]}_{int(bpm)}.wav", v * coef[k] * gain)
     bt.save(out / "morceau_105bpm.wav", final)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out / "morceau_105bpm.wav"), "-b:a", "320k",
@@ -472,7 +492,7 @@ def main():
     L = out / "loops"
     bt.save(L / "01_DRUMS_IcedTea_105_4bars.wav", drum_loop)
     for label, x in nod_loops.items():
-        bt.save(L / f"CLIN_{label}_105_Fm_4bars.wav", x)
+        bt.save(L / f"SAMPLE_{label}_105_Fm.wav", x)
     for nm, prog in (("couplet", VERSE), ("refrain", HOOK), ("pont", BRIDGE)):
         a, _ = sec["couplet1" if nm == "couplet" else "refrain1" if nm == "refrain" else "pont"]
         a = a + (4 * B if nm == "pont" else 0)
@@ -495,6 +515,9 @@ def main():
     shutil.rmtree(k, ignore_errors=True)
     for f in sorted(L.glob("*.wav")):
         y, _ = sf.read(str(f), dtype="float32", always_2d=True)
+        if np.sqrt(np.mean(y ** 2)) < 1e-3:
+            f.unlink()  # boucle vide ou simple queue de reverb (instrument retire)
+            continue
         y = y * (10 ** (-1 / 20) / (np.abs(y).max() + 1e-9))
         (k / "1_LOOPS").mkdir(parents=True, exist_ok=True)
         sf.write(str(k / "1_LOOPS" / f.name), y, SR, subtype="PCM_16")

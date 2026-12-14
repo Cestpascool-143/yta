@@ -151,13 +151,40 @@
       "debut_s": 9.14
     },
     {
-      "sample": "CREAM",
+      "sample": "STILLDRE",
       "section": "couplet1",
-      "mesure": 9,
-      "mesures": 4,
-      "transposition_demi_tons": 4,
-      "effet": "radio",
-      "debut_s": 36.57
+      "mesure": 1,
+      "mesures": 16,
+      "transposition_demi_tons": 0,
+      "effet": "lofi",
+      "debut_s": 18.29
+    },
+    {
+      "sample": "CREAM",
+      "section": "refrain1",
+      "mesure": 1,
+      "mesures": 8,
+      "transposition_demi_tons": -1,
+      "effet": "warm",
+      "debut_s": 54.86
+    },
+    {
+      "sample": "WORST",
+      "section": "couplet2",
+      "mesure": 1,
+      "mesures": 16,
+      "transposition_demi_tons": -3,
+      "effet": "warm",
+      "debut_s": 73.14
+    },
+    {
+      "sample": "CREAM",
+      "section": "refrain2",
+      "mesure": 1,
+      "mesures": 8,
+      "transposition_demi_tons": -1,
+      "effet": "warm",
+      "debut_s": 109.71
     },
     {
       "sample": "SHOOKONES",
@@ -170,12 +197,12 @@
     },
     {
       "sample": "CREAM",
-      "section": "couplet2",
-      "mesure": 5,
-      "mesures": 4,
-      "transposition_demi_tons": 4,
-      "effet": "radio",
-      "debut_s": 82.29
+      "section": "refrain3",
+      "mesure": 1,
+      "mesures": 8,
+      "transposition_demi_tons": -1,
+      "effet": "warm",
+      "debut_s": 146.29
     },
     {
       "sample": "STILLDRE",
