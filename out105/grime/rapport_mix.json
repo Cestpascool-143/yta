@@ -1,0 +1,25 @@
+{
+  "avant": {
+    "lufs_mix_brut": -22.5
+  },
+  "apres": {
+    "lufs": -7.7,
+    "crete_vraie_dbtp": -1.0,
+    "reduction_gain_bus_db_p95": 5.2,
+    "kicks_detectes": 532
+  },
+  "spectre_avant_db": {
+    "sub_30-80": -2.299999952316284,
+    "grave_80-250": -7.699999809265137,
+    "medium_250-2k": -7.099999904632568,
+    "presence_2-6k": -16.399999618530273,
+    "aigu_6-16k": -18.0
+  },
+  "spectre_apres_db": {
+    "sub_30-80": -1.899999976158142,
+    "grave_80-250": -9.600000381469727,
+    "medium_250-2k": -7.400000095367432,
+    "presence_2-6k": -15.300000190734863,
+    "aigu_6-16k": -15.5
+  }
+}

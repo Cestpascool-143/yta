@@ -98,3 +98,21 @@ Coupures (table `CUTS` dans `compose_original.py`, `--no-cuts` pour les retirer)
 - **Charleston coupé** : couplet 1 mes. 12-13, refrain 1 mes. 4, couplet 2 mes. 20, refrain 2 mes. 6, couplet 3 mes. 1 et 12, refrain 3 mes. 8
 - **Caisse claire coupée** : couplet 1 mes. 16, refrain 1 mes. 8 (temps 3-4), couplet 2 mes. 13-14, couplet 3 mes. 1 et 12, refrain 3 mes. 12
 - **Kick + basse coupés** : couplet 1 mes. 16 et 20, couplet 2 mes. 1-2 (le couplet démarre sans kick ni basse, reprise mesure 3), couplet 2 mes. 20, refrain 3 mes. 4
+
+## Mix et master style grime UK (`mix_grime.py`)
+
+```bash
+python3 mix_grime.py out105
+```
+
+À partir des stems de `out105/stems` :
+
+- **Batterie** : grave du kick +2 dB, corps de caisse claire à 210 Hz, carton à 450 Hz retiré, claquant à 5,2 kHz +3,5 dB, air à 11 kHz,
+  renforcement des attaques, compression parallèle, crêtes arrondies (facteur de crête 11,8 → 14 dB).
+- **Sub** : mono, saturation parallèle (harmoniques 90-900 Hz audibles sur téléphone), plus en avant, sidechain marqué sur le kick.
+- **Musique** (piano, nappe, chœurs, samples) : passe-haut 200 Hz, creux à 350 Hz, présence 3 kHz, élargissement stéréo, sidechain.
+- **Vinyle** baissé de 6 dB.
+- **Bus** : graves mono sous 120 Hz, compression de colle, saturation légère.
+- **Master** : présence 3,5 kHz, air 12 kHz, écrêtage doux + limiteur → **-7,7 LUFS, -1,0 dBTP**.
+
+Sorties : `out105/grime/morceau_105bpm_grime_master.mp3` / `.wav`, stems mixés (batterie, sub, musique) et `koala_105_grime.zip`.
