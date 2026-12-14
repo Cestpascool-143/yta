@@ -188,3 +188,9 @@ Le sample mi-vitesse (`out105/fx`) est recalé à 140 BPM et passe par la chaîn
 compression, reverb.
 - Version propre : intro, couplet 1, couplet 3, outro.
 - Version crush/dirty : fin du pont.
+
+## dre_replace_105.py — greenfield1 avec la dernière version du Still D.R.E.
+
+`python3 dre_replace_105.py out105_sansdre/stems greenfield/dre_derniere_version greenfield/greenfield1_morceau_105bpm_samples.mp3`
+
+Reprend le morceau à 105 BPM à partir des stems sans DRE d'origine. Le sample mi-vitesse (version propre ; crush/dirty dans le pont) est ajouté avec distorsion, cut-off, compression, reverb et sidechain. Sonie alignée sur la référence, −1 dBTP.
