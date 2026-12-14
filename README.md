@@ -146,3 +146,17 @@ puis ondulation lente (toutes les 4 mesures) et fermeture sur les 2 dernières m
 - Réverbs allégées (piano 0,12, nappe 0,22, chœurs 0,28, samples 0,2)
 - Mix grime : saturation du sub réduite (0,06), creux supplémentaire à 250 Hz sur la partie mélodique
 - Mesure : aigus parasites sur la 1re mesure de l'intro -46 dB → -105 dB
+
+## greenfield_add.py — ajout des derniers samples sur un morceau existant
+
+`python3 greenfield_add.py greenfield/greenfield_morceau_105bpm.mp3 greenfield/`
+
+Repart d'un rendu 105 BPM (Fa mineur) et y superpose les dernières loops Still D.R.E.
+(version ralentie propre + version half-speed crush/dirty) :
+intro 1-8 (le filtre s'ouvre), couplet 1 mesures 9-24 et couplet 3 1-16 (filtre qui ondule),
+pont 5-8 (version dirty, filtre qui monte), outro 1-8 (le filtre se ferme).
+
+Chaîne par couche : HPF 120 Hz → distorsion tanh → passe-bas résonant automatisé (cut-off) →
+compression 3:1 → reverb 2,2 s (28 %) → sidechain léger sur les kicks détectés.
+Master : sonie alignée sur l'original, limiteur, true peak ≤ −1 dBTP.
+Sorties : `greenfield_morceau_105bpm_samples.wav/.mp3`, `STEM_samples_ajoutes_105.wav`, `rapport_ajouts.json`.
