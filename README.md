@@ -116,3 +116,14 @@ python3 mix_grime.py out105
 - **Master** : présence 3,5 kHz, air 12 kHz, limiteur sans écrêtage → **-10,3 LUFS, -1,0 dBTP** (version « moins de grain » : plus d'écrêtage sur la batterie ni le master, saturation du sub et de l'effet lo-fi réduites, vinyle baissé).
 
 Sorties : `out105/grime/morceau_105bpm_grime_master.mp3` / `.wav`, stems mixés (batterie, sub, musique) et `koala_105_grime.zip`.
+
+## Effets sur une boucle (`fx_dirty.py`)
+
+```bash
+python3 fx_dirty.py out105/pack/2_SAMPLES/SAMPLE_STILLDRE_8bars_105_Fm.wav out105/fx/SAMPLE_STILLDRE_halfspeed_crush_dirty_16bars_105_Fm.wav
+```
+
+Vitesse divisée par 2 façon disque (2 fois plus long, une octave plus bas, reste en Fa mineur), effet crush
+(8 bits, 11 kHz, 70 % mélangé) et effet « beat dirty » (saturation asymétrique, médiums 700 Hz-2,5 kHz en avant,
+bande 70 Hz-6,5 kHz, souffle, craquements, compression). Traitement bouclé : pas de raccord audible.
+Options : `--speed 0.5`, `--bits 8`, `--crush-sr 11025`.
