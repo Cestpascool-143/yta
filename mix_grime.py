@@ -132,14 +132,14 @@ def main():
     d = transient(d, amount=0.55)
     crush, gr_d = compress(d, thr_db=-30, ratio=8, attack=0.001, release=0.08)
     d = d + 0.45 * crush * (np.abs(d).max() / (np.abs(crush).max() + 1e-9))  # parallele
-    d = soft_clip(d / (np.abs(d).max() + 1e-9) * 1.15) * 0.9  # crete arrondie, punch conserve
+    d = d / (np.abs(d).max() + 1e-9) * 0.9  # plus d'ecretage : son plus propre
     kicks = kick_times(d)
 
     # ---- sub
     s = st["bass"].mean(0)
     sat = np.tanh(3.5 * s / (np.abs(s).max() + 1e-9))
     sat = bt.filt(bt.filt(sat, "high", 90, order=2), "low", 900, order=2)  # harmoniques 2-4
-    s = s / (np.abs(s).max() + 1e-9) + 0.35 * sat
+    s = s / (np.abs(s).max() + 1e-9) + 0.15 * sat  # saturation du sub reduite
     s = bt.filt(s, "high", 28, order=2)
     s = np.stack([s, s])
 
@@ -153,7 +153,7 @@ def main():
     mus = width(mus, 2.5)
     mus, gr_m = compress(mus, thr_db=-24, ratio=2.5, attack=0.01, release=0.2)
 
-    fx = st["fx"] * 10 ** (-6 / 20)
+    fx = st["fx"] * 10 ** (-10 / 20)
 
     # ---- niveaux relatifs (RMS des parties actives) puis sidechain
     def rms_act(y):
@@ -163,7 +163,7 @@ def main():
     d = d / rms_act(d) * 10 ** (-14 / 20)
     s = s / rms_act(s) * 10 ** (-13.5 / 20)   # sub en avant (grime)
     mus = mus / rms_act(mus) * 10 ** (-17 / 20)
-    fx = fx / rms_act(fx) * 10 ** (-44 / 20)
+    fx = fx / rms_act(fx) * 10 ** (-50 / 20)
     s = bt.sidechain(s, kicks, depth=0.45, release=0.07)
     mus = bt.sidechain(mus, kicks, depth=0.3, release=0.12)
 
@@ -172,7 +172,7 @@ def main():
     bus = mono_below(bus, 120)
     bus, gr_bus = compress(bus, thr_db=-12, ratio=2, attack=0.01, release=0.1)
     pk = np.abs(bus).max() + 1e-9
-    bus = 0.85 * bus + 0.15 * np.tanh(2 * bus / pk) * pk / 2  # saturation legere
+    # (saturation de bus retiree : moins de grain)
 
     # ---- master
     m = biquad(bus, "lowshelf", 45, 1.0)
@@ -180,10 +180,9 @@ def main():
     m = biquad(m, "peak", 3500, 1.0, q=0.7)
     m = biquad(m, "highshelf", 12000, 1.5)
     m = bt.filt(m, "high", 22, order=2)
-    target = -8.0
+    target = -9.0  # un peu moins fort : moins d'ecretage, son plus propre
     for _ in range(4):
         m = m * 10 ** ((target - lufs(m)) / 20)
-        m = soft_clip(m, 0.89)        # ecretage doux (couleur UK)
         m = bt.limiter(m, -1.6)
     tp = np.max(np.abs(resample_poly(m, 4, 1, axis=-1)))
     m = (m * 10 ** (-1 / 20) / tp).astype(np.float32)  # crete vraie exactement a -1 dBTP

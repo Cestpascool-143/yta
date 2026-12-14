@@ -94,6 +94,10 @@ CUTS = [
     ("refrain3", 11, 2, 2, "snare"),
 ]
 
+# Samples passes a mi-vitesse facon disque : 2 fois plus longs, une octave plus bas (reste dans la tonalite)
+HALF_SPEED = {"STILLDRE"}
+SAT_LOFI = 0.2  # saturation de l'effet lo-fi (0.55 auparavant) : moins de grain
+
 USE_LEAD = False  # lead synthe des refrains retire (remplace par la boucle C.R.E.A.M.)
 USE_ARP = False   # arpege retire (couplet 2 sur Worst Comes to Worst)
 
@@ -474,8 +478,13 @@ def main():
             x = bt.rubberband(seg, tempo=bpm / 115, semitones=shift)
             x = np.pad(x, ((0, 0), (0, max(0, n - x.shape[1]))))[:, :n]
             x = bt.fade(bt.filt(x, "high", 110), 3, 8)
+            if label in HALF_SPEED:  # mi-vitesse : chaque mesure du sample dure 2 mesures, -12 demi-tons
+                from scipy.signal import resample_poly
+                x = resample_poly(x, 2, 1, axis=-1).astype(np.float32)
+                nbars *= 2
+                shift -= 12
             if style == "lofi":
-                x = bt.filt(bt.disguise(x, bpm, nbars), "low", 5000, order=2)
+                x = bt.filt(bt.disguise(x, bpm, nbars, sat_mix=SAT_LOFI), "low", 6000, order=2)
             elif style == "warm":  # boucle pleine, juste adoucie
                 x = bt.filt(bt.filt(x, "high", 150, order=2), "low", 7500, order=2)
             else:  # "radio" : souvenir lointain, bande etroite
@@ -500,7 +509,7 @@ def main():
 
     # ---------------- niveaux, sidechain, mix, master
     T = {k: v[:, :end] for k, v in T.items()}
-    lv = {"drums": None, "sub": None, "keys": -18, "pad": -23, "lead": -19, "pluck": -24, "vox": -25, "fx": -40}
+    lv = {"drums": None, "sub": None, "keys": -18, "pad": -23, "lead": -19, "pluck": -24, "vox": -25, "fx": -48}
     for k, db in lv.items():
         if db is not None:
             act = np.abs(T[k]).max(0) > 1e-4

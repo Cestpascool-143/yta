@@ -77,7 +77,7 @@ Sorties : `out105/morceau_105bpm.mp3`, `stems/`, `loops/`, `koala_105_loops.zip`
 | Début | Section | Mesures | Boucle de sample |
 |---|---|---|---|
 | 0:00 | Intro | 8 | Still D.R.E. discret (mesures 5-8) |
-| 0:18 | Couplet 1 | 24 | Still D.R.E. (lo-fi) + piano électrique en accords tenus |
+| 0:18 | Couplet 1 | 24 | Still D.R.E. à mi-vitesse (8 mesures, une octave plus bas, lo-fi léger) + piano électrique en accords tenus |
 | 1:13 | Refrain 1 | 12 | C.R.E.A.M. |
 | 1:40 | Couplet 2 | 24 | Worst Comes to Worst (2 phrases alternées, 0:00,9 et 0:34,8 de l'original, +4 demi-tons) + piano électrique léger |
 | 2:35 | Refrain 2 | 12 | C.R.E.A.M. |
@@ -113,6 +113,6 @@ python3 mix_grime.py out105
 - **Musique** (piano, nappe, chœurs, samples) : passe-haut 200 Hz, creux à 350 Hz, présence 3 kHz, élargissement stéréo, sidechain.
 - **Vinyle** baissé de 6 dB.
 - **Bus** : graves mono sous 120 Hz, compression de colle, saturation légère.
-- **Master** : présence 3,5 kHz, air 12 kHz, écrêtage doux + limiteur → **-7,7 LUFS, -1,0 dBTP**.
+- **Master** : présence 3,5 kHz, air 12 kHz, limiteur sans écrêtage → **-10,3 LUFS, -1,0 dBTP** (version « moins de grain » : plus d'écrêtage sur la batterie ni le master, saturation du sub et de l'effet lo-fi réduites, vinyle baissé).
 
 Sorties : `out105/grime/morceau_105bpm_grime_master.mp3` / `.wav`, stems mixés (batterie, sub, musique) et `koala_105_grime.zip`.

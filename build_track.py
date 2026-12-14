@@ -418,7 +418,7 @@ def reverb(y, wet=0.25, seconds=1.8, damp=6000):
     return (out + wet * 0.35 * filt(w, "high", 200, order=2)).astype(np.float32)
 
 
-def disguise(loop, bpm, bars):
+def disguise(loop, bpm, bars, sat_mix=0.55):
     """Couleur lo-fi pour rendre un sample moins reconnaissable : pleurage/scintillement
     de bande, saturation, bande passante reduite, reverb. Traite en boucle (3 copies,
     on garde celle du milieu) pour que la boucle reste sans raccord audible."""
@@ -433,7 +433,7 @@ def disguise(loop, bpm, bars):
     # saturation a bande
     pk = np.max(np.abs(y)) + 1e-9
     sat = np.tanh(3.0 * y / pk) / np.tanh(3.0) * pk
-    y = 0.45 * y + 0.55 * sat
+    y = (1 - sat_mix) * y + sat_mix * sat
     # bande passante "vieux disque" + leger creux dans les mediums
     y = filt(filt(y, "high", 220, order=2), "low", 6500, order=2)
     # reverb en boucle
