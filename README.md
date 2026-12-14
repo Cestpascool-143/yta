@@ -160,3 +160,20 @@ Chaîne par couche : HPF 120 Hz → distorsion tanh → passe-bas résonant auto
 compression 3:1 → reverb 2,2 s (28 %) → sidechain léger sur les kicks détectés.
 Master : sonie alignée sur l'original, limiteur, true peak ≤ −1 dBTP.
 Sorties : `greenfield_morceau_105bpm_samples.wav/.mp3`, `STEM_samples_ajoutes_105.wav`, `rapport_ajouts.json`.
+
+## grime_edit.py — édit grime 140 BPM
+
+`python3 grime_edit.py greenfield/greenfield_morceau_105bpm_samples.wav greenfield/grime`
+
+- Sépare le mix avec Demucs, garde la musique (other + vocals), accélère de 105 à 140 BPM sans changer la tonalité.
+- Nouvelle batterie grime (one-shots Iced Tea + clap) : snare sur le 3e temps, kicks syncopés,
+  charleston en croches avec roulements doubles et en triolets.
+- Basse eskibeat (carré filtré + sub) sur les fondamentales, avec une chute de pitch en fin de phrase.
+- Édits :
+  - intro filtrée sans kick ;
+  - arrêt sur la dernière mesure des couplets ;
+  - pont en half-time ;
+  - rewinds à la fin des refrains 1 et 2.
+- Master −9,7 LUFS, −1 dBTP.
+
+Sorties : `greenfield_grime_edit_140bpm.wav/.mp3`, plus les stems drums, basse et musique.
