@@ -7,3 +7,8 @@ __pycache__/
 samples_unused/
 out/koala/
 out/*.zip
+out105/**/*.wav
+out105/*.wav
+out105/*.mp3
+out105/*.zip
+out105/koala/

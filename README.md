@@ -55,3 +55,19 @@ python3 export_koala.py out
 Produit `out/koala_loops_oneshots.zip` (boucles + one-shots, ~17 Mo) et `out/koala_stems.zip` (pistes complètes, ~93 Mo),
 en WAV 16 bits / 44,1 kHz, avec un `LISEZMOI.txt` (tempo, tonalité, structure). Les boucles sont normalisées à -1 dBFS ;
 les stems gardent la balance exacte du mix (leur somme redonne le mix avant mastering).
+
+## Version originale 105 BPM (`compose_original.py`)
+
+```bash
+python3 compose_original.py samples/ out105/
+```
+
+Morceau entièrement composé et synthétisé (aucune mélodie samplée) en **Fa mineur à 105 BPM**, sur la batterie Iced Tea
+re-découpée à 105 BPM et la basse sub :
+
+- Couplets : Fm9 | Dbmaj9 | Bbm9 | C7(b9) — piano électrique FM type Rhodes, accords syncopés, couleur bande
+- Refrains : Dbmaj9 | Eb(add9) | Cm7 | Fm9 — nappe de dents-de-scie, mélodie au synthé lead (portamento, vibrato, écho), chœurs synthétiques « ah »
+- Pont : Bbm9 | Bbm9 | Gbmaj7 | C7(b9) — chœurs « ou », batterie étouffée qui s'ouvre
+- Couplet 2 : arpège de notes pincées sur la 2e moitié ; craquements de vinyle en texture
+
+Sorties : `out105/morceau_105bpm.mp3`, `stems/`, `loops/`, `koala_105_loops.zip`, `koala_105_stems.zip`.

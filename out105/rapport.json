@@ -1,0 +1,143 @@
+{
+  "bpm": 105,
+  "tonalite": "Fa mineur",
+  "batterie": {
+    "source": "Iced Tea",
+    "tempo_original": 71.5,
+    "kicks_doubles_croches": [
+      0,
+      7,
+      9,
+      11,
+      16,
+      23,
+      25,
+      26,
+      27,
+      29,
+      31,
+      32,
+      39,
+      41,
+      43,
+      48,
+      55,
+      57,
+      58,
+      59,
+      61,
+      63
+    ]
+  },
+  "structure": [
+    {
+      "section": "intro",
+      "mesures": 8,
+      "debut_s": 0.0,
+      "accords": [
+        "Fm9",
+        "Dbmaj9",
+        "Bbm9",
+        "C7b9"
+      ]
+    },
+    {
+      "section": "couplet1",
+      "mesures": 16,
+      "debut_s": 18.29,
+      "accords": [
+        "Fm9",
+        "Dbmaj9",
+        "Bbm9",
+        "C7b9"
+      ]
+    },
+    {
+      "section": "refrain1",
+      "mesures": 8,
+      "debut_s": 54.86,
+      "accords": [
+        "Dbmaj9",
+        "Ebadd9",
+        "Cm7",
+        "Fm9"
+      ]
+    },
+    {
+      "section": "couplet2",
+      "mesures": 16,
+      "debut_s": 73.14,
+      "accords": [
+        "Fm9",
+        "Dbmaj9",
+        "Bbm9",
+        "C7b9"
+      ]
+    },
+    {
+      "section": "refrain2",
+      "mesures": 8,
+      "debut_s": 109.71,
+      "accords": [
+        "Dbmaj9",
+        "Ebadd9",
+        "Cm7",
+        "Fm9"
+      ]
+    },
+    {
+      "section": "pont",
+      "mesures": 8,
+      "debut_s": 128.0,
+      "accords": [
+        "Bbm9",
+        "Bbm9",
+        "Gbmaj7",
+        "C7b9"
+      ]
+    },
+    {
+      "section": "refrain3",
+      "mesures": 8,
+      "debut_s": 146.29,
+      "accords": [
+        "Dbmaj9",
+        "Ebadd9",
+        "Cm7",
+        "Fm9"
+      ]
+    },
+    {
+      "section": "outro",
+      "mesures": 8,
+      "debut_s": 164.57,
+      "accords": [
+        "Fm9",
+        "Dbmaj9",
+        "Bbm9",
+        "C7b9"
+      ]
+    }
+  ],
+  "duree_s": 187.4,
+  "progressions": {
+    "couplet": [
+      "Fm9",
+      "Dbmaj9",
+      "Bbm9",
+      "C7b9"
+    ],
+    "refrain": [
+      "Dbmaj9",
+      "Ebadd9",
+      "Cm7",
+      "Fm9"
+    ],
+    "pont": [
+      "Bbm9",
+      "Bbm9",
+      "Gbmaj7",
+      "C7b9"
+    ]
+  }
+}
