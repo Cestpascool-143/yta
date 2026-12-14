@@ -135,3 +135,14 @@ Options : `--speed 0.5`, `--bits 8`, `--crush-sr 11025`.
 `--bits 10 --crush-sr 16000 --crush-mix 0.3 --drive 1.8 --noise 0.25`), passée dans un **filtre passe-bas résonant
 automatisé** (`CUTOFF`) : ouverture 350 Hz → 3,5 kHz sur l'intro, sur les couplets ouverture 500 Hz → 4,2 kHz
 puis ondulation lente (toutes les 4 mesures) et fermeture sur les 2 dernières mesures, fermeture 3,5 kHz → 300 Hz sur l'outro.
+
+### Passe de nettoyage (`CLEAN = True` dans `compose_original.py`)
+
+- Craquements de vinyle supprimés (piste S8 retirée)
+- Still D.R.E. repris directement depuis le sample séparé, ralenti 4 fois (= deux mi-vitesses, deux octaves plus bas),
+  **sans** lo-fi, crush ni saturation ; seul le filtre passe-bas résonant automatisé (cut-off) est conservé
+- Shook Ones « radio » sans saturation
+- Piano électrique sans effet de bande, trémolo réduit
+- Réverbs allégées (piano 0,12, nappe 0,22, chœurs 0,28, samples 0,2)
+- Mix grime : saturation du sub réduite (0,06), creux supplémentaire à 250 Hz sur la partie mélodique
+- Mesure : aigus parasites sur la 1re mesure de l'intro -46 dB → -105 dB

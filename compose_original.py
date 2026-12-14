@@ -95,9 +95,11 @@ CUTS = [
 ]
 
 # Samples passes a mi-vitesse facon disque : 2 fois plus longs, une octave plus bas (reste dans la tonalite)
-HALF_SPEED = {"STILLDRE"}
+HALF_SPEED = {"STILLDRE": 4}  # facteur de ralentissement : 4 = deux mi-vitesses, deux octaves plus bas
 # Boucles fournies deja pretes (105 BPM, calees) : remplacent le traitement depuis le cache
-EXTERNAL_LOOPS = {"STILLDRE": "out105/fx/SAMPLE_STILLDRE_halfspeed_propre_16bars_105_Fm.wav"}
+CLEAN = True  # passe de nettoyage : pas de vinyle, pas de saturation ni de lo-fi, reverbs allegees
+# Boucles externes (utilisees seulement hors nettoyage)
+EXTERNAL_LOOPS = {} if CLEAN else {"STILLDRE": "out105/fx/SAMPLE_STILLDRE_halfspeed_propre_16bars_105_Fm.wav"}
 CUTOFF = {"STILLDRE"}  # filtre passe-bas resonant automatise (cut-off)
 SAT_LOFI = 0.2  # saturation de l'effet lo-fi (0.55 auparavant) : moins de grain
 
@@ -463,13 +465,18 @@ def main():
     # ---------------- traitements de bus
     T["lead"] = np.stack([lead_mono, lead_mono]).astype(np.float32)
     T["lead"] = bt.reverb(delay(T["lead"], bpm, 0.75, 0.4, 0.35), wet=0.25, seconds=2.2)[:, :total]
-    T["keys"] = tape(tremolo(T["keys"], bpm), depth=0.0006, drive=1.05, lp=13000)  # bande plus propre
-    T["keys"] = bt.reverb(bt.filt(T["keys"], "high", 120), wet=0.2, seconds=1.6)[:, :total]
-    T["pad"] = bt.reverb(bt.filt(T["pad"], "low", 2200, order=2), wet=0.35, seconds=3.0)[:, :total]
+    if CLEAN:
+        T["keys"] = bt.reverb(bt.filt(tremolo(T["keys"], bpm, depth=0.12), "high", 120), wet=0.12, seconds=1.4)[:, :total]
+        T["pad"] = bt.reverb(bt.filt(T["pad"], "low", 2200, order=2), wet=0.22, seconds=2.4)[:, :total]
+    else:
+        T["keys"] = tape(tremolo(T["keys"], bpm), depth=0.0006, drive=1.05, lp=13000)
+        T["keys"] = bt.reverb(bt.filt(T["keys"], "high", 120), wet=0.2, seconds=1.6)[:, :total]
+        T["pad"] = bt.reverb(bt.filt(T["pad"], "low", 2200, order=2), wet=0.35, seconds=3.0)[:, :total]
     T["pad"] = bt.filt(T["pad"], "high", 180)
     T["pluck"] = bt.reverb(delay(T["pluck"], bpm, 0.5, 0.3, 0.25), wet=0.25)[:, :total]
-    T["vox"] = bt.reverb(delay(T["vox"], bpm, 0.75, 0.35, 0.3, lp=2500), wet=0.45, seconds=2.5)[:, :total]
-    T["fx"] = crackle(total)
+    T["vox"] = bt.reverb(delay(T["vox"], bpm, 0.75, 0.35, 0.3 if not CLEAN else 0.2, lp=2500),
+                         wet=0.45 if not CLEAN else 0.28, seconds=2.5 if not CLEAN else 2.0)[:, :total]
+    T["fx"] = crackle(total) if not CLEAN else np.zeros((2, total), np.float32)
 
     # ---------------- transitions (ouvertures / fermetures de filtre)
     starts = np.cumsum([0] + [s[1] for s in sections]) * B
@@ -520,18 +527,22 @@ def main():
                 x = bt.rubberband(seg, tempo=bpm / 115, semitones=shift)
                 x = np.pad(x, ((0, 0), (0, max(0, n - x.shape[1]))))[:, :n]
                 x = bt.fade(bt.filt(x, "high", 110), 3, 8)
-                if label in HALF_SPEED:  # mi-vitesse : chaque mesure du sample dure 2 mesures, -12 demi-tons
+                if label in HALF_SPEED:  # ralenti facon disque : chaque mesure dure f mesures, hauteur baissee
                     from scipy.signal import resample_poly
-                    x = resample_poly(x, 2, 1, axis=-1).astype(np.float32)
-                    nbars *= 2
-                    shift -= 12
-                if style == "lofi":
+                    f_ = HALF_SPEED[label]
+                    x = resample_poly(x, f_, 1, axis=-1).astype(np.float32)
+                    nbars *= f_
+                    shift -= int(round(12 * np.log2(f_)))
+                if style == "lofi" and CLEAN:  # version propre : juste un passe-bas doux
+                    x = bt.filt(x, "low", 9000, order=2)
+                elif style == "lofi":
                     x = bt.filt(bt.disguise(x, bpm, nbars, sat_mix=SAT_LOFI), "low", 6000, order=2)
                 elif style == "warm":  # boucle pleine, juste adoucie
                     x = bt.filt(bt.filt(x, "high", 150, order=2), "low", 7500, order=2)
                 else:  # "radio" : souvenir lointain, bande etroite
                     x = bt.filt(bt.filt(x, "high", 380, order=2), "low", 3200, order=2)
-                    x = np.tanh(2 * x / (np.abs(x).max() + 1e-9)) * (np.abs(x).max() / 2)
+                    if not CLEAN:
+                        x = np.tanh(2 * x / (np.abs(x).max() + 1e-9)) * (np.abs(x).max() / 2)
             unit = x.copy()
             n = play_bars * B
             x = bt.tile(x, n)  # la boucle tourne sur toute la duree voulue
@@ -543,17 +554,17 @@ def main():
             act = np.abs(x).max(0) > 1e-4
             g_ = 10 ** (level / 20) / (np.sqrt(np.mean(x[:, act] ** 2)) + 1e-9)
             x, unit = x * g_, unit * g_
-            x = bt.reverb(x, wet=0.35, seconds=2.4)
+            x = bt.reverb(x, wet=0.35 if not CLEAN else 0.2, seconds=2.4 if not CLEAN else 1.8)
             m = min(x.shape[1], total - a)
             T["nods"][:, a: a + m] += x[:, :m]
-            nod_loops.setdefault(f"{label}_{nbars}bars", unit)
+            nod_loops.setdefault(f"{label}_{int(round(unit.shape[1] / B))}bars", unit)
             nods_report.append({"sample": label, "section": where, "mesure": bar_off + 1, "mesures": play_bars,
                                 "transposition_demi_tons": shift, "effet": style, "debut_s": round(a / SR, 2)})
             bt.log(f"{label} : {where} mesure {bar_off + 1}, {play_bars} mesures, {shift:+d} demi-tons, effet {style}")
 
     # ---------------- niveaux, sidechain, mix, master
     T = {k: v[:, :end] for k, v in T.items()}
-    lv = {"drums": None, "sub": None, "keys": -18, "pad": -23, "lead": -19, "pluck": -24, "vox": -25, "fx": -48}
+    lv = {"drums": None, "sub": None, "keys": -18, "pad": -23, "lead": -19, "pluck": -24, "vox": -25, "fx": -48 if not CLEAN else None}
     for k, db in lv.items():
         if db is not None:
             act = np.abs(T[k]).max(0) > 1e-4

@@ -139,7 +139,7 @@ def main():
     s = st["bass"].mean(0)
     sat = np.tanh(3.5 * s / (np.abs(s).max() + 1e-9))
     sat = bt.filt(bt.filt(sat, "high", 90, order=2), "low", 900, order=2)  # harmoniques 2-4
-    s = s / (np.abs(s).max() + 1e-9) + 0.15 * sat  # saturation du sub reduite
+    s = s / (np.abs(s).max() + 1e-9) + 0.06 * sat  # juste assez d'harmoniques pour les petits haut-parleurs
     s = bt.filt(s, "high", 28, order=2)
     s = np.stack([s, s])
 
@@ -147,13 +147,14 @@ def main():
     mus_keys = [k for k in st if k not in ("drums", "bass", "fx")]
     mus = sum(st[k] for k in mus_keys)
     mus = bt.filt(mus, "high", 200, order=2)
-    mus = biquad(mus, "peak", 350, -2.5, q=1.0)
+    mus = biquad(mus, "peak", 350, -3.0, q=1.0)
+    mus = biquad(mus, "peak", 250, -1.5, q=1.2)  # nettoyage du bas-medium (boue)
     mus = biquad(mus, "peak", 3000, 1.5, q=0.8)
     mus = biquad(mus, "highshelf", 9000, 1.0)
     mus = width(mus, 2.5)
     mus, gr_m = compress(mus, thr_db=-24, ratio=2.5, attack=0.01, release=0.2)
 
-    fx = st["fx"] * 10 ** (-10 / 20)
+    fx = st["fx"] * 10 ** (-10 / 20) if "fx" in st else np.zeros_like(st["drums"])
 
     # ---- niveaux relatifs (RMS des parties actives) puis sidechain
     def rms_act(y):
@@ -163,7 +164,7 @@ def main():
     d = d / rms_act(d) * 10 ** (-14 / 20)
     s = s / rms_act(s) * 10 ** (-13.5 / 20)   # sub en avant (grime)
     mus = mus / rms_act(mus) * 10 ** (-17 / 20)
-    fx = fx / rms_act(fx) * 10 ** (-50 / 20)
+    fx = fx / rms_act(fx) * 10 ** (-50 / 20) if np.abs(fx).max() > 0 else fx
     s = bt.sidechain(s, kicks, depth=0.45, release=0.07)
     mus = bt.sidechain(mus, kicks, depth=0.3, release=0.12)
 

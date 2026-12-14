@@ -34,8 +34,9 @@ def dirty(y, drive=4.0, seed=5, noise=1.0):
     """Saturation asymetrique (harmoniques paires), mediums mis en avant, souffle + craquements."""
     pk = np.abs(y).max() + 1e-9
     x = y / pk
-    x = np.tanh(drive * (x + 0.15)) - np.tanh(drive * 0.15)
-    x = x / (np.abs(x).max() + 1e-9)
+    if drive > 0:
+        x = np.tanh(drive * (x + 0.15)) - np.tanh(drive * 0.15)
+        x = x / (np.abs(x).max() + 1e-9)
     x = bt.filt(bt.filt(x, "high", 70, order=2), "low", 6500, order=2)
     sos_mid = bt.filt  # (alias pour lisibilite)
     x = x + 0.25 * sos_mid(x, "band", [700, 2500], order=2)  # medium "sale"
