@@ -45,3 +45,13 @@ Still D.R.E. : riff de piano de l'intro (4 mesures), monté d'un demi-ton (Si♭
 | 1:57 | Pont | 8 | Ego ; batterie étouffée 4 mesures puis qui s'ouvre ; Worst Comes to Worst mesure 5 |
 | 2:14 | Refrain 3 | 8 | Still D.R.E. + Worst Comes to Worst + batterie + sub |
 | 2:30 | Outro | 8 | Still D.R.E. qui se referme en fondu, batterie qui s'éteint sur les 4 dernières mesures |
+
+## Export pour Koala Sampler
+
+```bash
+python3 export_koala.py out
+```
+
+Produit `out/koala_loops_oneshots.zip` (boucles + one-shots, ~17 Mo) et `out/koala_stems.zip` (pistes complètes, ~93 Mo),
+en WAV 16 bits / 44,1 kHz, avec un `LISEZMOI.txt` (tempo, tonalité, structure). Les boucles sont normalisées à -1 dBFS ;
+les stems gardent la balance exacte du mix (leur somme redonne le mix avant mastering).

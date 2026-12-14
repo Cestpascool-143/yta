@@ -5,3 +5,5 @@ out/*.wav
 out/*.mp3
 __pycache__/
 samples_unused/
+out/koala/
+out/*.zip

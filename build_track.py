@@ -646,6 +646,7 @@ def main():
             lp = rubberband(lp, semitones=shift)[:, :n]
         lp = filt(lp, "high", 110)
         if any(k in p.name.lower() for k in disguise_kw):
+            save(out / "loops" / f"{role}_{p.stem}_{bars}mes_brut.wav", lp)  # version sans effet
             lp = disguise(lp, bpm, bars)
         roots = [(r + shift) % 12 for r in bass_roots_per_bar(harm, bars, key_root)]
         loops[role] = dict(audio=lp, bars=bars, roots=roots, file=p, shift=shift, cons=cons, phrase=is_phrase)
@@ -811,7 +812,8 @@ def main():
     final = master(mix)
     for k, v in tracks.items():
         name = k if k in ("drums", "sub") else f"{k}_{loops[k]['file'].stem}"
-        save(out / "stems" / f"{name}.wav", v * gain * 0.89)
+        coef = 1.0 if k == "drums" else 0.9 if k == "sub" else 0.8  # memes coefficients que le mix
+        save(out / "stems" / f"{name}.wav", v * coef * gain * 0.89)
     save(out / "morceau_115bpm.wav", final)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out / "morceau_115bpm.wav"), "-b:a", "320k",
                     str(out / "morceau_115bpm.mp3")], check=True)
