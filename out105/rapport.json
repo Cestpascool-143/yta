@@ -139,5 +139,52 @@
       "Gbmaj7",
       "C7b9"
     ]
-  }
+  },
+  "clins_doeil": [
+    {
+      "sample": "STILLDRE",
+      "section": "intro",
+      "mesure": 5,
+      "mesures": 4,
+      "transposition_demi_tons": 0,
+      "effet": "lofi",
+      "debut_s": 9.14
+    },
+    {
+      "sample": "CREAM",
+      "section": "couplet1",
+      "mesure": 9,
+      "mesures": 4,
+      "transposition_demi_tons": 4,
+      "effet": "radio",
+      "debut_s": 36.57
+    },
+    {
+      "sample": "SHOOKONES",
+      "section": "pont",
+      "mesure": 1,
+      "mesures": 4,
+      "transposition_demi_tons": 0,
+      "effet": "radio",
+      "debut_s": 128.0
+    },
+    {
+      "sample": "CREAM",
+      "section": "couplet2",
+      "mesure": 5,
+      "mesures": 4,
+      "transposition_demi_tons": 4,
+      "effet": "radio",
+      "debut_s": 82.29
+    },
+    {
+      "sample": "STILLDRE",
+      "section": "outro",
+      "mesure": 1,
+      "mesures": 4,
+      "transposition_demi_tons": 0,
+      "effet": "lofi",
+      "debut_s": 164.57
+    }
+  ]
 }

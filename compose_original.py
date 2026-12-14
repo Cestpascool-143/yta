@@ -49,6 +49,16 @@ VERSE = ["Fm9", "Dbmaj9", "Bbm9", "C7b9"]
 HOOK = ["Dbmaj9", "Ebadd9", "Cm7", "Fm9"]
 BRIDGE = ["Bbm9", "Bbm9", "Gbmaj7", "C7b9"]
 
+# Clins d'oeil (boucles deja calees a 115 BPM dans out/_cache, debut en s sur cette grille)
+#   (etiquette, dossier cache, debut, mesures, section, mesure de depart, effet)
+NODS = [
+    ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "intro", 4, "lofi"),
+    ("CREAM", "C.R.E.A.M.", 50.678, 4, "couplet1", 8, "radio"),
+    ("SHOOKONES", "shook_ones", 7.187, 4, "pont", 0, "radio"),
+    ("CREAM", "C.R.E.A.M.", 50.678, 4, "couplet2", 4, "radio"),
+    ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "outro", 0, "lofi"),
+]
+
 # Melodie du refrain : (pas de double-croche, duree en pas, note MIDI) sur 8 mesures
 LEAD = [
     (0, 3, 72), (3, 3, 75), (6, 2, 77), (8, 6, 75), (14, 2, 72),
@@ -63,6 +73,16 @@ LEAD = [
 # Choeurs du pont (voyelle "ou") sur 4 mesures
 VOX_BRIDGE = [(0, 6, 65), (6, 10, 68), (16, 8, 70), (24, 8, 68),
               (32, 6, 70), (38, 10, 65), (48, 8, 64), (56, 8, 67)]
+
+
+def chord_chroma(names):
+    """Profil de hauteurs theorique d'une suite d'accords (fondamentale renforcee)."""
+    v = np.zeros(12)
+    for c in names:
+        for m in CH[c]:
+            v[m % 12] += 1
+        v[ROOT[c]] += 1.5
+    return v / np.linalg.norm(v)
 
 
 def hz(m):
@@ -95,7 +115,7 @@ def epiano(f, dur, vel):
     """Piano electrique FM : porteuse 1:1 avec indice decroissant + 'tine' metallique."""
     n = int((dur + 0.9) * SR)
     t = np.arange(n) / SR
-    idx = vel * 1.8 * np.exp(-t * 4) + 0.25
+    idx = vel * 1.15 * np.exp(-t * 4) + 0.12  # indice FM reduit : attaque plus ronde, moins de grain
     body = np.sin(2 * np.pi * f * t + idx * np.sin(2 * np.pi * f * t))
     tine = np.sin(2 * np.pi * f * 7.0 * t) * np.exp(-t * 18) * 0.12 * vel * (f < 1200)
     e = np.exp(-t * (0.9 + f / 900)) * np.minimum(1, t / 0.003)
@@ -250,6 +270,7 @@ def main():
     ap.add_argument("samples")
     ap.add_argument("out")
     ap.add_argument("--bpm", type=float, default=105)
+    ap.add_argument("--no-nods", action="store_true", help="sans les clins d'oeil aux samples")
     args = ap.parse_args()
     bpm = args.bpm
     out = Path(args.out)
@@ -277,9 +298,9 @@ def main():
     ]
     total_bars = sum(s[1] for s in sections)
     total = total_bars * B + 3 * B
-    T = {k: np.zeros((2, total), np.float32) for k in ("drums", "sub", "keys", "pad", "lead", "pluck", "vox", "fx")}
+    T = {k: np.zeros((2, total), np.float32) for k in ("drums", "sub", "keys", "pad", "lead", "pluck", "vox", "fx", "nods")}
     lead_mono = np.zeros(total)
-    marks, kick_samples = [], []
+    marks, kick_samples, nods_report = [], [], []
     rng = np.random.default_rng(11)
 
     bar0 = 0
@@ -357,7 +378,7 @@ def main():
     # ---------------- traitements de bus
     T["lead"] = np.stack([lead_mono, lead_mono]).astype(np.float32)
     T["lead"] = bt.reverb(delay(T["lead"], bpm, 0.75, 0.4, 0.35), wet=0.25, seconds=2.2)[:, :total]
-    T["keys"] = tape(tremolo(T["keys"], bpm))
+    T["keys"] = tape(tremolo(T["keys"], bpm), depth=0.0006, drive=1.05, lp=13000)  # bande plus propre
     T["keys"] = bt.reverb(bt.filt(T["keys"], "high", 120), wet=0.2, seconds=1.6)[:, :total]
     T["pad"] = bt.reverb(bt.filt(T["pad"], "low", 2200, order=2), wet=0.35, seconds=3.0)[:, :total]
     T["pad"] = bt.filt(T["pad"], "high", 180)
@@ -382,6 +403,46 @@ def main():
         a, _ = sec[nm]
         T["keys"][:, a: a + B] = bt.sweep(T["keys"][:, a: a + B], "low", 600, 16000, curve=1.6)
 
+    # ---------------- clins d'oeil : Still D.R.E., Shook Ones, C.R.E.A.M. par petites touches
+    nod_loops = {}
+    if not args.no_nods:
+        cache_dirs = {p.name: p for p in cache.iterdir()}
+        for label, prefix, t115, nbars, where, bar_off, style in NODS:
+            cd = next((p for nm, p in sorted(cache_dirs.items()) if nm.startswith(prefix)), None)
+            if cd is None:
+                bt.log("clin d'oeil ignore (cache absent) :", label)
+                continue
+            st = {k_: bt.load_stereo(cd / f"{k_}.wav") for k_ in ("other", "vocals", "bass")}
+            mus = st["other"] + st["vocals"] + 0.35 * bt.filt(st["bass"], "high", 140)
+            s0, n115 = int(t115 * SR), int(round(nbars * bt.bar_seconds(115) * SR))
+            seg = mus[:, s0: s0 + n115]
+            a, _ = sec[where]
+            a += bar_off * B
+            n = nbars * B
+            prog = next(s[2] for s in sections if s[0] == where)
+            ref = chord_chroma([prog[(bar_off + i) % 4] for i in range(nbars)])  # accords ecrits a cet endroit
+            shift, cons = bt.best_shift(bt.filt(seg, "high", 110), ref, max_shift=6)
+            x = bt.rubberband(seg, tempo=bpm / 115, semitones=shift)
+            x = np.pad(x, ((0, 0), (0, max(0, n - x.shape[1]))))[:, :n]
+            x = bt.filt(x, "high", 110)
+            if style == "lofi":
+                x = bt.filt(bt.disguise(x, bpm, nbars), "low", 5000, order=2)
+            else:  # "radio" : souvenir lointain, bande etroite
+                x = bt.filt(bt.filt(x, "high", 380, order=2), "low", 3200, order=2)
+                x = np.tanh(2 * x / (np.abs(x).max() + 1e-9)) * (np.abs(x).max() / 2)
+            # apparition / disparition en douceur (filtre + volume sur 1 mesure)
+            x[:, :B] = bt.sweep(x[:, :B], "low", 300, 9000, curve=1.5) * np.linspace(0, 1, B) ** 1.5
+            x[:, n - B:] = bt.sweep(x[:, n - B:], "low", 9000, 300, curve=0.8) * np.linspace(1, 0, B) ** 1.2
+            act = np.abs(x).max(0) > 1e-4
+            x = x * (10 ** (-27 / 20) / (np.sqrt(np.mean(x[:, act] ** 2)) + 1e-9))
+            x = bt.reverb(x, wet=0.35, seconds=2.4)
+            m = min(x.shape[1], total - a)
+            T["nods"][:, a: a + m] += x[:, :m]
+            nod_loops.setdefault(label, x[:, :n])
+            nods_report.append({"sample": label, "section": where, "mesure": bar_off + 1, "mesures": nbars,
+                                "transposition_demi_tons": shift, "effet": style, "debut_s": round(a / SR, 2)})
+            bt.log(f"clin d'oeil {label} : {where} mesure {bar_off + 1}, {shift:+d} demi-tons, effet {style}")
+
     # ---------------- niveaux, sidechain, mix, master
     T = {k: v[:, :end] for k, v in T.items()}
     lv = {"drums": None, "sub": None, "keys": -18, "pad": -23, "lead": -19, "pluck": -24, "vox": -25, "fx": -40}
@@ -391,15 +452,16 @@ def main():
             r = np.sqrt(np.mean(T[k][:, act] ** 2)) + 1e-9 if act.any() else 1
             T[k] = T[k] * (10 ** (db / 20) / r)
     T["sub"] = bt.sidechain(T["sub"], kick_samples, depth=0.35, release=0.08)
-    for k in ("keys", "pad", "pluck", "vox"):
+    for k in ("keys", "pad", "pluck", "vox", "nods"):
         T[k] = bt.sidechain(T[k], kick_samples, depth=0.2, release=0.15)
-    coef = {"drums": 1.0, "sub": 0.9, "keys": 0.9, "pad": 0.8, "lead": 0.85, "pluck": 0.8, "vox": 0.8, "fx": 1.0}
+    coef = {"drums": 1.0, "sub": 0.9, "keys": 0.9, "pad": 0.8, "lead": 0.85, "pluck": 0.8, "vox": 0.8, "fx": 1.0, "nods": 0.85}
     mix = sum(T[k] * coef[k] for k in T)
     gain = 0.89 / (np.max(np.abs(mix)) + 1e-9)
     final = bt.master(mix)
     out.mkdir(parents=True, exist_ok=True)
     names = {"drums": "S1_DRUMS_IcedTea", "sub": "S2_BASS_sub", "keys": "S3_KEYS_epiano", "pad": "S4_PAD",
-             "lead": "S5_LEAD_synth", "pluck": "S6_PLUCK_arp", "vox": "S7_VOX_choeurs", "fx": "S8_FX_vinyle"}
+             "lead": "S5_LEAD_synth", "pluck": "S6_PLUCK_arp", "vox": "S7_VOX_choeurs", "fx": "S8_FX_vinyle",
+             "nods": "S9_CLINS_DOEIL_StillDre_ShookOnes_Cream"}
     for k, v in T.items():
         bt.save(out / "stems" / f"{names[k]}_{int(bpm)}.wav", v * coef[k] * gain)
     bt.save(out / "morceau_105bpm.wav", final)
@@ -409,6 +471,8 @@ def main():
     # ---------------- boucles pour Koala (rendues seules, 4 mesures)
     L = out / "loops"
     bt.save(L / "01_DRUMS_IcedTea_105_4bars.wav", drum_loop)
+    for label, x in nod_loops.items():
+        bt.save(L / f"CLIN_{label}_105_Fm_4bars.wav", x)
     for nm, prog in (("couplet", VERSE), ("refrain", HOOK), ("pont", BRIDGE)):
         a, _ = sec["couplet1" if nm == "couplet" else "refrain1" if nm == "refrain" else "pont"]
         a = a + (4 * B if nm == "pont" else 0)
@@ -423,7 +487,7 @@ def main():
 
     rep = {"bpm": bpm, "tonalite": "Fa mineur", "batterie": {"source": "Iced Tea", "tempo_original": round(src_bpm, 2),
            "kicks_doubles_croches": kicks1}, "structure": marks, "duree_s": round(end / SR, 1),
-           "progressions": {"couplet": VERSE, "refrain": HOOK, "pont": BRIDGE}}
+           "progressions": {"couplet": VERSE, "refrain": HOOK, "pont": BRIDGE}, "clins_doeil": nods_report}
     (out / "rapport.json").write_text(json.dumps(rep, indent=2, ensure_ascii=False))
 
     # ---------------- pack Koala (WAV 16 bits)

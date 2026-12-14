@@ -71,3 +71,18 @@ re-découpée à 105 BPM et la basse sub :
 - Couplet 2 : arpège de notes pincées sur la 2e moitié ; craquements de vinyle en texture
 
 Sorties : `out105/morceau_105bpm.mp3`, `stems/`, `loops/`, `koala_105_loops.zip`, `koala_105_stems.zip`.
+
+### Clins d'œil aux samples (version 105 BPM)
+
+Boucles reprises par petites touches, recalées à 105 BPM, accordées sur les accords écrits à l'endroit où elles sont posées,
+entrée/sortie par filtre + volume sur 1 mesure, ~10 dB sous le piano, avec réverb :
+
+| Où | Sample | Traitement |
+|---|---|---|
+| Intro, mesures 5-8 | Riff piano de l'intro de Still D.R.E. | lo-fi (pleurage, saturation, bande réduite) |
+| Couplet 1, mesures 9-12 | Synthé C.R.E.A.M. (+4 demi-tons) | « radio » (bande étroite 380 Hz-3,2 kHz) |
+| Pont, mesures 1-4 | Shook Ones | « radio », sous la batterie étouffée |
+| Couplet 2, mesures 5-8 | Synthé C.R.E.A.M. (+4 demi-tons) | « radio » |
+| Outro, mesures 1-4 | Riff piano Still D.R.E. | lo-fi |
+
+`--no-nods` pour la version sans clins d'œil. Le piano électrique a moins de grain (indice FM et saturation bande réduits).
