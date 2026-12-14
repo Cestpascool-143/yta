@@ -353,6 +353,7 @@ def main():
     ap.add_argument("--bpm", type=float, default=105)
     ap.add_argument("--no-nods", action="store_true", help="sans les boucles de samples")
     ap.add_argument("--no-cuts", action="store_true", help="sans les coupures rythmiques")
+    ap.add_argument("--skip", action="append", default=[], help="etiquette de clin d'oeil a retirer (ex. STILLDRE)")
     args = ap.parse_args()
     bpm = args.bpm
     out = Path(args.out)
@@ -500,6 +501,8 @@ def main():
     if not args.no_nods:
         cache_dirs = {p.name: p for p in cache.iterdir()}
         for label, prefix, t115, nbars, where, bar_off, play_bars, style, level in NODS:
+            if label in args.skip:
+                continue
             cd = next((p for nm, p in sorted(cache_dirs.items()) if nm.startswith(prefix)), None)
             if cd is None:
                 bt.log("clin d'oeil ignore (cache absent) :", label)

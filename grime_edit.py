@@ -9,8 +9,12 @@ Edit grime (140 BPM) du morceau greenfield + samples Still D.R.E.
 - edits : intro filtree sans kick, arrets avant les refrains, pont en half-time, rewinds ("reload")
 - mix/master grime : transitoires, compression, mono sous 120 Hz, sidechain, -9 LUFS, -1 dBTP
 
-Usage : python3 grime_edit.py [entree] [dossier_sortie]
+Usage :
+  python3 grime_edit.py [entree] [dossier_sortie]                      (mix greenfield separe par Demucs)
+  python3 grime_edit.py --stems out105_sansdre/stems [dossier_sortie]  (musique sans Still D.R.E. d'origine,
+                                                                        remplace par le sample ralenti)
 """
+import argparse
 import json
 import subprocess
 import sys
@@ -21,6 +25,7 @@ import numpy as np
 import build_track as bt
 from compose_original import ROOT, VERSE, HOOK, BRIDGE, reso_lowpass
 from mix_grime import compress, transient, mono_below, width, lufs
+from greenfield_add import distort
 
 SR = bt.SR
 SRC_BPM, BPM = 105, 140
@@ -34,6 +39,47 @@ NBARS = sum(s[1] for s in SECTIONS)
 ONESHOTS = Path("out105/pack/2_SAMPLES")
 # rewinds : (section, mesure) -> la mesure est remplacee par un rembobinage des 2 mesures precedentes
 REWINDS = [("refrain1", 11), ("refrain2", 11)]
+# sample Still D.R.E. ralenti (mi-vitesse, ton plus bas), recale a 140 BPM
+SLOW = {"propre": "out105/fx/SAMPLE_STILLDRE_halfspeed_propre_16bars_105_Fm.wav",
+        "dirty": "out105/fx/SAMPLE_STILLDRE_halfspeed_crush_dirty_16bars_105_Fm.wav"}
+# (version, section, mesure de depart, nb de mesures, cut-off, ecart sous la musique en dB)
+SLOW_PLACES = [("propre", "intro", 4, 4, "open", 3), ("propre", "couplet1", 0, 24, "wave", 1),
+               ("dirty", "pont", 4, 4, "rise", 2), ("propre", "couplet3", 0, 16, "wave", 1),
+               ("propre", "outro", 0, 6, "close", 3)]
+
+
+def slow_cutoff(n, mode):
+    t = np.arange(n) / n
+    if mode == "open":
+        return 300 * (6000 / 300) ** (t ** 1.5)
+    if mode == "close":
+        return 6000 * (250 / 6000) ** t
+    if mode == "rise":
+        return 400 * (9000 / 400) ** (t ** 2)
+    lfo = 2 ** (0.6 * np.sin(2 * np.pi * np.arange(n) / (4 * B) - np.pi / 2))
+    return (900 + 2600 * np.clip(t / 0.2, 0, 1)) * lfo
+
+
+def slow_layer(mus, n):
+    """Sample ralenti : HPF, distorsion, cut-off resonant, compression, reverb ; niveau cale sur la musique."""
+    loops = {k: bt.rubberband(bt.load_stereo(v), tempo=BPM / SRC_BPM)[:, :16 * B] for k, v in SLOW.items()}
+    out = np.zeros((2, n), np.float32)
+    for key, sec, bar, nb, mode, under in SLOW_PLACES:
+        ln = nb * B
+        a = (bar_start(sec) + bar) * B
+        x = bt.tile(loops[key], ln)
+        x = bt.filt(x, "high", 110, order=2)
+        x = distort(x, drive=2.5 if key == "propre" else 1.8, mix=0.35 if key == "propre" else 0.2)
+        x = reso_lowpass(x, slow_cutoff(ln, mode), q=2.2)
+        x, _ = compress(x, thr_db=20 * np.log10(np.abs(x).max() + 1e-9) - 12, ratio=3, attack=0.008, release=0.15)
+        x = bt.fade(x, 20, 300)
+        ref = mus[:, a:a + ln]
+        r = np.sqrt(np.mean(ref ** 2)) + 1e-9
+        x = x * (r * 10 ** (-under / 20) / (np.sqrt(np.mean(x ** 2)) + 1e-9))
+        x = bt.reverb(x, wet=0.25, seconds=2.0)
+        m = min(x.shape[1], n - a)
+        out[:, a:a + m] += x[:, :m]
+    return out
 
 
 def section_bars():
@@ -213,18 +259,31 @@ def music_automation(mus, bars):
 
 # ----------------------------------------------------------------------------- main
 def main():
-    src = Path(sys.argv[1] if len(sys.argv) > 1 else "greenfield/greenfield_morceau_105bpm_samples.wav")
-    out = Path(sys.argv[2] if len(sys.argv) > 2 else "greenfield/grime")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("src", nargs="?", default="greenfield/greenfield_morceau_105bpm_samples.wav")
+    ap.add_argument("out", nargs="?", default="greenfield/grime")
+    ap.add_argument("--stems", help="dossier de stems 105 (S1 drums / S2 basse ignores) a la place du mix")
+    args = ap.parse_args()
+    if args.stems and len([x for x in sys.argv[1:] if not x.startswith("-") and x != args.stems]) == 1:
+        args.out = args.src                     # avec --stems, un seul chemin = dossier de sortie
+    out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    y = bt.load_stereo(src)
-    y = y[:, int(OFFSET * SR):]
-    bt.log("separation Demucs")
-    st = bt.demucs_split(y, "greenfield/_cache", src.stem)
-    mus = st["other"] + st["vocals"]
+    n = NBARS * B
+    if args.stems:
+        files = [f for f in sorted(Path(args.stems).glob("S*.wav")) if not f.name.startswith(("S1_", "S2_"))]
+        bt.log("musique :", [f.name for f in files])
+        mus = sum(bt.load_stereo(f) for f in files)
+    else:
+        y = bt.load_stereo(Path(args.src))[:, int(OFFSET * SR):]
+        bt.log("separation Demucs")
+        st = bt.demucs_split(y, "greenfield/_cache", Path(args.src).stem)
+        mus = st["other"] + st["vocals"]
     bt.log("105 -> 140 BPM")
     mus = bt.rubberband(mus, tempo=BPM / SRC_BPM)
-    n = NBARS * B
     mus = np.pad(mus, ((0, 0), (0, max(0, n - mus.shape[1]))))[:, :n]
+    if args.stems:
+        bt.log("sample Still D.R.E. ralenti")
+        mus = mus + slow_layer(mus, n)
 
     bars = section_bars()
     drums, kicks, kick_only = drums_bus(bars, n)
@@ -256,7 +315,7 @@ def main():
     mix, gr = compress(mix, -12, 2, attack=0.01, release=0.15)
     master = bt.master(mix, target_lufs=-9.0)
 
-    name = "greenfield_grime_edit_140bpm"
+    name = "greenfield_grime_edit_140bpm" + ("_dre_ralenti" if args.stems else "")
     bt.save(out / f"{name}.wav", master)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(out / f"{name}.wav"), "-b:a", "320k",
                     str(out / f"{name}.mp3")], check=True)

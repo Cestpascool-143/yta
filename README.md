@@ -177,3 +177,14 @@ Sorties : `greenfield_morceau_105bpm_samples.wav/.mp3`, `STEM_samples_ajoutes_10
 - Master −9,7 LUFS, −1 dBTP.
 
 Sorties : `greenfield_grime_edit_140bpm.wav/.mp3`, plus les stems drums, basse et musique.
+
+Variante sans le Still D.R.E. d'origine, remplacé par le sample ralenti :
+
+    python3 compose_original.py samples/ out105_sansdre --skip STILLDRE
+    python3 grime_edit.py --stems out105_sansdre/stems greenfield/grime_dre_ralenti
+
+La musique est reconstruite à partir des stems 105 (sans Demucs, donc sans résidus de l'ancienne batterie).
+Le sample mi-vitesse (`out105/fx`) est recalé à 140 BPM et passe par la chaîne : distorsion, cut-off résonant,
+compression, reverb.
+- Version propre : intro, couplet 1, couplet 3, outro.
+- Version crush/dirty : fin du pont.
