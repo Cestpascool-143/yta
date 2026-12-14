@@ -57,7 +57,7 @@ NODS = [
     ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "intro", 4, 4, "lofi", -25),
     ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "couplet1", 0, 24, "lofi", -17),
     ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain1", 0, 12, "warm", -16),
-    ("WORST", "worst_comes_to_worst", 0.72, 2, "couplet2", 0, 24, "warm", -17),
+    ("WORST", "worst_comes_to_worst", (0.72, 27.85), 2, "couplet2", 0, 24, "warm", -17),  # 2 phrases alternees (0:00,9 et 0:34,8 de l'original)
     ("CREAM", "C.R.E.A.M.", 50.678, 4, "refrain2", 0, 12, "warm", -16),
     ("SHOOKONES", "shook_ones", 7.187, 4, "pont", 0, 4, "radio", -25),
     ("STILLDRE", "Still_D.R.E._no_vocals_split_by_lalalai_1.", 0.033, 4, "couplet3", 0, 16, "lofi", -18),
@@ -458,8 +458,13 @@ def main():
                 continue
             st = {k_: bt.load_stereo(cd / f"{k_}.wav") for k_ in ("other", "vocals", "bass")}
             mus = st["other"] + st["vocals"] + 0.35 * bt.filt(st["bass"], "high", 140)
-            s0, n115 = int(t115 * SR), int(round(nbars * bt.bar_seconds(115) * SR))
-            seg = mus[:, s0: s0 + n115]
+            n115 = int(round(nbars * bt.bar_seconds(115) * SR))
+            starts_ = t115 if isinstance(t115, tuple) else (t115,)
+            # plusieurs debuts -> phrases mises bout a bout (A, B, ...) puis bouclees
+            parts_ = [bt.fade(mus[:, int(t_ * SR): int(t_ * SR) + n115], 3, 8) for t_ in starts_]
+            parts_ = [p_ / (np.sqrt(np.mean(p_ ** 2)) + 1e-9) * np.sqrt(np.mean(parts_[0] ** 2)) for p_ in parts_]  # meme niveau
+            seg = np.concatenate(parts_, axis=1)
+            nbars = nbars * len(starts_)
             a, _ = sec[where]
             a += bar_off * B
             n = nbars * B

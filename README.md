@@ -79,7 +79,7 @@ Sorties : `out105/morceau_105bpm.mp3`, `stems/`, `loops/`, `koala_105_loops.zip`
 | 0:00 | Intro | 8 | Still D.R.E. discret (mesures 5-8) |
 | 0:18 | Couplet 1 | 24 | Still D.R.E. (lo-fi) + piano électrique en accords tenus |
 | 1:13 | Refrain 1 | 12 | C.R.E.A.M. |
-| 1:40 | Couplet 2 | 24 | Worst Comes to Worst + piano électrique léger |
+| 1:40 | Couplet 2 | 24 | Worst Comes to Worst (2 phrases alternées, 0:00,9 et 0:34,8 de l'original, +4 demi-tons) + piano électrique léger |
 | 2:35 | Refrain 2 | 12 | C.R.E.A.M. |
 | 3:02 | Pont | 8 | Shook Ones discret, chœurs « ou », batterie étouffée |
 | 3:21 | Couplet 3 | 16 | Still D.R.E. (lo-fi) + piano électrique léger |
@@ -87,7 +87,7 @@ Sorties : `out105/morceau_105bpm.mp3`, `stems/`, `loops/`, `koala_105_loops.zip`
 | 4:25 | Outro | 8 | Still D.R.E. discret, batterie qui s'éteint |
 
 Les boucles sont recalées à 105 BPM, accordées sur les accords écrits à l'endroit où elles jouent
-(C.R.E.A.M. -1 demi-ton, Worst Comes to Worst -3, Still D.R.E. et Shook Ones tels quels), entrée/sortie par filtre + volume.
+(C.R.E.A.M. -1 demi-ton, Worst Comes to Worst +4, Still D.R.E. et Shook Ones tels quels), entrée/sortie par filtre + volume.
 
 ### Coupures rythmiques
 

@@ -184,7 +184,7 @@
       "section": "couplet2",
       "mesure": 1,
       "mesures": 24,
-      "transposition_demi_tons": -3,
+      "transposition_demi_tons": 4,
       "effet": "warm",
       "debut_s": 100.57
     },
