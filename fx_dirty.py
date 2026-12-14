@@ -30,7 +30,7 @@ def crush(y, bits=8, target_sr=11025, mix=0.7):
     return ((1 - mix) * y / pk + mix * x) * pk
 
 
-def dirty(y, drive=4.0, seed=5):
+def dirty(y, drive=4.0, seed=5, noise=1.0):
     """Saturation asymetrique (harmoniques paires), mediums mis en avant, souffle + craquements."""
     pk = np.abs(y).max() + 1e-9
     x = y / pk
@@ -41,10 +41,10 @@ def dirty(y, drive=4.0, seed=5):
     x = x + 0.25 * sos_mid(x, "band", [700, 2500], order=2)  # medium "sale"
     rng = np.random.default_rng(seed)
     n = x.shape[1]
-    hiss = bt.filt(rng.standard_normal((2, n)), "band", [1500, 7000], order=2) * 0.012
+    hiss = bt.filt(rng.standard_normal((2, n)), "band", [1500, 7000], order=2) * 0.012 * noise
     pops = np.zeros((2, n))
     k = rng.random(n) < 6 / SR
-    pops[:, k] = rng.standard_normal((2, k.sum())) * 0.35
+    pops[:, k] = rng.standard_normal((2, k.sum())) * 0.35 * noise
     pops = bt.filt(pops, "high", 1500, order=2)
     x = x + hiss + pops
     # compression simple (enveloppe lissee) pour le cote "ecrase"
@@ -64,6 +64,9 @@ def main():
     ap.add_argument("--speed", type=float, default=0.5)
     ap.add_argument("--bits", type=int, default=8)
     ap.add_argument("--crush-sr", type=int, default=11025)
+    ap.add_argument("--crush-mix", type=float, default=0.7)
+    ap.add_argument("--drive", type=float, default=4.0)
+    ap.add_argument("--noise", type=float, default=1.0, help="souffle + craquements (0 = aucun)")
     a = ap.parse_args()
 
     y, sr = sf.read(a.inp, dtype="float32", always_2d=True)
@@ -74,8 +77,8 @@ def main():
     y = resample_poly(y, up, down, axis=-1).astype(np.float32)
     n = y.shape[1]
     t3 = np.tile(y, (1, 3))
-    t3 = crush(t3, a.bits, a.crush_sr)
-    t3 = dirty(t3)
+    t3 = crush(t3, a.bits, a.crush_sr, a.crush_mix)
+    t3 = dirty(t3, a.drive, noise=a.noise)
     out = t3[:, n: 2 * n]
     out = bt.filt(out, "high", 35, order=2)
     out = out * (10 ** (-1 / 20) / (np.abs(out).max() + 1e-9))

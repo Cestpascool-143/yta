@@ -157,8 +157,8 @@
       "section": "intro",
       "mesure": 5,
       "mesures": 4,
-      "transposition_demi_tons": -12,
-      "effet": "lofi",
+      "transposition_demi_tons": -24,
+      "effet": "externe",
       "debut_s": 9.14
     },
     {
@@ -166,8 +166,8 @@
       "section": "couplet1",
       "mesure": 1,
       "mesures": 24,
-      "transposition_demi_tons": -12,
-      "effet": "lofi",
+      "transposition_demi_tons": -24,
+      "effet": "externe",
       "debut_s": 18.29
     },
     {
@@ -211,8 +211,8 @@
       "section": "couplet3",
       "mesure": 1,
       "mesures": 16,
-      "transposition_demi_tons": -12,
-      "effet": "lofi",
+      "transposition_demi_tons": -24,
+      "effet": "externe",
       "debut_s": 201.14
     },
     {
@@ -229,8 +229,8 @@
       "section": "outro",
       "mesure": 1,
       "mesures": 4,
-      "transposition_demi_tons": -12,
-      "effet": "lofi",
+      "transposition_demi_tons": -24,
+      "effet": "externe",
       "debut_s": 265.14
     }
   ],

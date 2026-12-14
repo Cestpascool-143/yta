@@ -96,6 +96,9 @@ CUTS = [
 
 # Samples passes a mi-vitesse facon disque : 2 fois plus longs, une octave plus bas (reste dans la tonalite)
 HALF_SPEED = {"STILLDRE"}
+# Boucles fournies deja pretes (105 BPM, calees) : remplacent le traitement depuis le cache
+EXTERNAL_LOOPS = {"STILLDRE": "out105/fx/SAMPLE_STILLDRE_halfspeed_propre_16bars_105_Fm.wav"}
+CUTOFF = {"STILLDRE"}  # filtre passe-bas resonant automatise (cut-off)
 SAT_LOFI = 0.2  # saturation de l'effet lo-fi (0.55 auparavant) : moins de grain
 
 USE_LEAD = False  # lead synthe des refrains retire (remplace par la boucle C.R.E.A.M.)
@@ -125,6 +128,40 @@ def chord_chroma(names):
             v[m % 12] += 1
         v[ROOT[c]] += 1.5
     return v / np.linalg.norm(v)
+
+
+def reso_lowpass(y, fc, q=2.2, block=256):
+    """Passe-bas resonant (RBJ) a coupure variable : fc = tableau (Hz) par echantillon."""
+    from scipy.signal import lfilter
+    n = y.shape[1]
+    out = np.empty_like(y)
+    zi = np.zeros((y.shape[0], 2))
+    for i in range(0, n, block):
+        f = float(np.clip(fc[min(i + block // 2, n - 1)], 40, SR / 2 - 500))
+        w = 2 * np.pi * f / SR
+        al = np.sin(w) / (2 * q)
+        cw = np.cos(w)
+        b = np.array([(1 - cw) / 2, 1 - cw, (1 - cw) / 2]) / (1 + al)
+        a = np.array([1, -2 * cw / (1 + al), (1 - al) / (1 + al)])
+        out[:, i: i + block], zi = lfilter(b, a, y[:, i: i + block], axis=-1, zi=zi)
+    return (out / max(1.0, q * 0.6)).astype(np.float32)
+
+
+def cutoff_curve(n, bars, where, B):
+    """Automation de la coupure : ouverture, ondulation lente (4 mesures), fermeture."""
+    t = np.arange(n) / n
+    if where == "intro":
+        fc = 350 * (3500 / 350) ** t                      # s'ouvre
+    elif where == "outro":
+        fc = 3500 * (300 / 3500) ** t                     # se referme
+    else:
+        rise = np.clip(t / 0.35, 0, 1)
+        fc = 500 * (4200 / 500) ** rise
+        lfo = 2 ** (0.45 * np.sin(2 * np.pi * np.arange(n) / (4 * B)))
+        fc = fc * lfo
+        close = np.clip((n - np.arange(n)) / (2 * B), 0, 1)  # 2 dernieres mesures
+        fc = fc * (0.15 + 0.85 * close)
+    return fc
 
 
 def hz(m):
@@ -460,39 +497,46 @@ def main():
             if cd is None:
                 bt.log("clin d'oeil ignore (cache absent) :", label)
                 continue
-            st = {k_: bt.load_stereo(cd / f"{k_}.wav") for k_ in ("other", "vocals", "bass")}
-            mus = st["other"] + st["vocals"] + 0.35 * bt.filt(st["bass"], "high", 140)
-            n115 = int(round(nbars * bt.bar_seconds(115) * SR))
-            starts_ = t115 if isinstance(t115, tuple) else (t115,)
-            # plusieurs debuts -> phrases mises bout a bout (A, B, ...) puis bouclees
-            parts_ = [bt.fade(mus[:, int(t_ * SR): int(t_ * SR) + n115], 3, 8) for t_ in starts_]
-            parts_ = [p_ / (np.sqrt(np.mean(p_ ** 2)) + 1e-9) * np.sqrt(np.mean(parts_[0] ** 2)) for p_ in parts_]  # meme niveau
-            seg = np.concatenate(parts_, axis=1)
-            nbars = nbars * len(starts_)
             a, _ = sec[where]
             a += bar_off * B
-            n = nbars * B
-            prog = next(s[2] for s in sections if s[0] == where)
-            ref = chord_chroma([prog[(bar_off + i) % 4] for i in range(nbars)])  # accords ecrits a cet endroit
-            shift, cons = bt.best_shift(bt.filt(seg, "high", 110), ref, max_shift=6)
-            x = bt.rubberband(seg, tempo=bpm / 115, semitones=shift)
-            x = np.pad(x, ((0, 0), (0, max(0, n - x.shape[1]))))[:, :n]
-            x = bt.fade(bt.filt(x, "high", 110), 3, 8)
-            if label in HALF_SPEED:  # mi-vitesse : chaque mesure du sample dure 2 mesures, -12 demi-tons
-                from scipy.signal import resample_poly
-                x = resample_poly(x, 2, 1, axis=-1).astype(np.float32)
-                nbars *= 2
-                shift -= 12
-            if style == "lofi":
-                x = bt.filt(bt.disguise(x, bpm, nbars, sat_mix=SAT_LOFI), "low", 6000, order=2)
-            elif style == "warm":  # boucle pleine, juste adoucie
-                x = bt.filt(bt.filt(x, "high", 150, order=2), "low", 7500, order=2)
-            else:  # "radio" : souvenir lointain, bande etroite
-                x = bt.filt(bt.filt(x, "high", 380, order=2), "low", 3200, order=2)
-                x = np.tanh(2 * x / (np.abs(x).max() + 1e-9)) * (np.abs(x).max() / 2)
+            ext = EXTERNAL_LOOPS.get(label)
+            if ext and Path(ext).exists():
+                x = bt.load_stereo(ext)
+                shift, cons, style = -24, 1.0, "externe"
+            else:
+                st = {k_: bt.load_stereo(cd / f"{k_}.wav") for k_ in ("other", "vocals", "bass")}
+                mus = st["other"] + st["vocals"] + 0.35 * bt.filt(st["bass"], "high", 140)
+                n115 = int(round(nbars * bt.bar_seconds(115) * SR))
+                starts_ = t115 if isinstance(t115, tuple) else (t115,)
+                # plusieurs debuts -> phrases mises bout a bout (A, B, ...) puis bouclees
+                parts_ = [bt.fade(mus[:, int(t_ * SR): int(t_ * SR) + n115], 3, 8) for t_ in starts_]
+                parts_ = [p_ / (np.sqrt(np.mean(p_ ** 2)) + 1e-9) * np.sqrt(np.mean(parts_[0] ** 2)) for p_ in parts_]  # meme niveau
+                seg = np.concatenate(parts_, axis=1)
+                nbars = nbars * len(starts_)
+                n = nbars * B
+                prog = next(s[2] for s in sections if s[0] == where)
+                ref = chord_chroma([prog[(bar_off + i) % 4] for i in range(nbars)])  # accords ecrits a cet endroit
+                shift, cons = bt.best_shift(bt.filt(seg, "high", 110), ref, max_shift=6)
+                x = bt.rubberband(seg, tempo=bpm / 115, semitones=shift)
+                x = np.pad(x, ((0, 0), (0, max(0, n - x.shape[1]))))[:, :n]
+                x = bt.fade(bt.filt(x, "high", 110), 3, 8)
+                if label in HALF_SPEED:  # mi-vitesse : chaque mesure du sample dure 2 mesures, -12 demi-tons
+                    from scipy.signal import resample_poly
+                    x = resample_poly(x, 2, 1, axis=-1).astype(np.float32)
+                    nbars *= 2
+                    shift -= 12
+                if style == "lofi":
+                    x = bt.filt(bt.disguise(x, bpm, nbars, sat_mix=SAT_LOFI), "low", 6000, order=2)
+                elif style == "warm":  # boucle pleine, juste adoucie
+                    x = bt.filt(bt.filt(x, "high", 150, order=2), "low", 7500, order=2)
+                else:  # "radio" : souvenir lointain, bande etroite
+                    x = bt.filt(bt.filt(x, "high", 380, order=2), "low", 3200, order=2)
+                    x = np.tanh(2 * x / (np.abs(x).max() + 1e-9)) * (np.abs(x).max() / 2)
             unit = x.copy()
             n = play_bars * B
             x = bt.tile(x, n)  # la boucle tourne sur toute la duree voulue
+            if label in CUTOFF:
+                x = reso_lowpass(x, cutoff_curve(n, play_bars, where, B))
             # apparition / disparition en douceur (filtre + volume sur 1 mesure)
             x[:, :B] = bt.sweep(x[:, :B], "low", 300, 9000, curve=1.5) * np.linspace(0, 1, B) ** 1.5
             x[:, n - B:] = bt.sweep(x[:, n - B:], "low", 9000, 300, curve=0.8) * np.linspace(1, 0, B) ** 1.2

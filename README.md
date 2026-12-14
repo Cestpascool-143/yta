@@ -127,3 +127,11 @@ Vitesse divisée par 2 façon disque (2 fois plus long, une octave plus bas, res
 (8 bits, 11 kHz, 70 % mélangé) et effet « beat dirty » (saturation asymétrique, médiums 700 Hz-2,5 kHz en avant,
 bande 70 Hz-6,5 kHz, souffle, craquements, compression). Traitement bouclé : pas de raccord audible.
 Options : `--speed 0.5`, `--bits 8`, `--crush-sr 11025`.
+
+### Still D.R.E. : boucle externe + cut-off
+
+`EXTERNAL_LOOPS` dans `compose_original.py` remplace la boucle Still D.R.E. par
+`out105/fx/SAMPLE_STILLDRE_halfspeed_propre_16bars_105_Fm.wav` (mi-vitesse x2, version propre de `fx_dirty.py` :
+`--bits 10 --crush-sr 16000 --crush-mix 0.3 --drive 1.8 --noise 0.25`), passée dans un **filtre passe-bas résonant
+automatisé** (`CUTOFF`) : ouverture 350 Hz → 3,5 kHz sur l'intro, sur les couplets ouverture 500 Hz → 4,2 kHz
+puis ondulation lente (toutes les 4 mesures) et fermeture sur les 2 dernières mesures, fermeture 3,5 kHz → 300 Hz sur l'outro.
