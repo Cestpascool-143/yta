@@ -25,7 +25,7 @@ import numpy as np
 import soundfile as sf
 
 import build_track as bt
-from compose_original import CH, ROOT, VERSE, HOOK, BRIDGE, epiano, pad_note, hz
+from compose_original import CH, ROOT, VERSE, HOOK, BRIDGE, CUTS, epiano, pad_note, hz
 from grime_edit import clap
 
 SR = bt.SR
@@ -58,6 +58,51 @@ def sub_note(pc, dur=1.6):
     y *= np.minimum(1, t / 0.004) * (0.75 + 0.25 * np.exp(-t / 0.15))
     y = np.tanh(1.6 * y)
     return bt.fade(bt.filt(np.stack([y, y]), "low", 180, order=2), 2, 250), midi
+
+
+FR = {"stop": "STOP", "kick": "sansKICK", "snare": "sansSNARE", "hat": "sansHAT"}
+
+
+def cut_variants():
+    """Regroupe les coupures du morceau par phrase de 4 mesures -> variantes uniques (position dans la boucle)."""
+    groups = {}
+    for sec, bar, b0, nb, what in CUTS:
+        groups.setdefault((sec, bar // 4), []).append((bar % 4, b0, nb, what))
+    seen, out = set(), []
+    for (sec, ph), cuts in groups.items():
+        sig = tuple(sorted(cuts))
+        if sig in seen:
+            continue
+        seen.add(sig)
+        parts = []
+        for bar, b0, nb, what in sig:
+            if nb < 4:
+                pos = f"m{bar + 1}t{b0 + 1}" + (f"-{b0 + nb}" if nb > 1 else "")
+            else:
+                last = min(4, bar + nb // 4)  # une coupure qui deborde la boucle s'arrete a la mesure 4
+                pos = f"m{bar + 1}" + (f"-m{last}" if last > bar + 1 else "")
+            parts.append(f"{FR[what]}_{pos}")
+        out.append(("refrain" if sec.startswith("refrain") else "couplet", "_".join(parts), sig))
+    return out
+
+
+def apply_cuts(drums, sub, cuts, beat):
+    """Coupe kick (graves), snare (mediums), charleston (aigus) ou tout ; la basse suit le kick."""
+    n = drums.shape[1]
+    gk, gs, gh = (np.ones(n, np.float32) for _ in range(3))
+    f = int(0.005 * SR)
+    for bar, b0, nb, what in cuts:
+        s0 = (bar * 4 + b0) * beat
+        s1 = min(n, s0 + nb * beat)
+        for g, on in ((gk, what in ("kick", "stop")), (gs, what in ("snare", "stop")), (gh, what in ("hat", "stop"))):
+            if on:
+                g[s0:s1] = 0
+    from scipy.ndimage import uniform_filter1d
+    gk, gs, gh = (uniform_filter1d(g, f) for g in (gk, gs, gh))
+    low = bt.filt(drums, "low", 120)
+    high = bt.filt(drums, "high", 6000)
+    d = low * gk + (drums - low - high) * gs + high * gh
+    return d, (sub * gk if sub is not None else None)
 
 
 def main():
@@ -108,6 +153,14 @@ def main():
     w16(P / "2_DRUMS" / "DRUMS_SNARE_medium_95_4mesures.wav", d - low - high)
     w16(P / "2_DRUMS" / "DRUMS_HATS_aigus_95_4mesures.wav", high)
 
+    # variantes avec les coupures du morceau (sur une boucle de 4 mesures) + la basse qui suit
+    subs = {k: fit(bt.load_stereo(L / f"SUB_{k}_105_Fm_4bars.wav"), 4 * B) for k in ("couplet", "refrain")}
+    for kind, name, cuts in cut_variants():
+        dv, sv = apply_cuts(d, subs[kind], cuts, B // 4)
+        w16(P / "2_DRUMS" / "VARIANTES_COUPURES" / f"DRUMS_{kind}_{name}_95_4mesures.wav", dv)
+        if any(w in ("kick", "stop") for *_, w in cuts):
+            w16(P / "3_BASSE_SUB" / "VARIANTES_COUPURES" / f"SUB_{kind}_{name}_95_Fm_4mesures.wav", sv)
+
     # ---------------- 3 : sub
     for f in sorted(L.glob("SUB_*.wav")):
         w16(P / "3_BASSE_SUB" / ren(f).replace("Fm_4bars", "Fm_4mesures"), fit(bt.load_stereo(f), 4 * B))
@@ -118,6 +171,15 @@ def main():
             w16(P / "4_MELODIES" / ren(f).replace("4bars", "4mesures"), fit(bt.load_stereo(f), 4 * B))
     for k, y in dre95.items():
         w16(P / "4_MELODIES" / f"SAMPLE_{k}_95_Fm_16mesures.wav", y)
+
+    # boucle de refrain complete (toutes les pistes du rendu 95 : drums, sub, piano, nappe, choeurs, CREAM)
+    stems = [bt.load_stereo(f) for f in sorted((src / "stems").glob("S*.wav"))]
+    full = sum(stems)
+    melo = sum(bt.load_stereo(f) for f in sorted((src / "stems").glob("S*.wav")) if not f.name.startswith(("S1_", "S2_")))
+    r0 = (8 + 24) * B  # refrain 1
+    for tag, y in (("complet", full), ("sans_drums_ni_sub", melo)):
+        w16(P / "4_MELODIES" / f"REFRAIN_{tag}_95_Fm_4mesures.wav", y[:, r0:r0 + 4 * B])
+        w16(P / "4_MELODIES" / f"REFRAIN_{tag}_95_Fm_12mesures.wav", y[:, r0:r0 + 12 * B])
 
     # ---------------- 5 : stems
     for f in sorted((src / "stems").glob("*.wav")):
@@ -134,11 +196,11 @@ def main():
     # ---------------- LISEZMOI
     def listing(folder):
         out = []
-        for f in sorted((P / folder).glob("*.wav")):
+        for f in sorted((P / folder).rglob("*.wav")):
             dur = sf.info(str(f)).duration
             bars = dur / (4 * 60 / BPM)
             tag = f"{bars:.0f} mesures" if abs(bars - round(bars)) < 0.01 and bars >= 1 else f"{dur:.2f} s"
-            out.append(f"  {f.name}   ({tag})")
+            out.append(f"  {f.relative_to(P / folder)}   ({tag})")
         return out
 
     txt = ["PACK KOALA - morceau 95 BPM - Fa mineur (Fm) - WAV 16 bits / 44,1 kHz", "",
@@ -151,6 +213,10 @@ def main():
     txt += ["Notes :",
             "  - Toutes les boucles demarrent sur le 1er temps et durent exactement 4 (ou 16) mesures a 95 BPM.",
             "  - SUB_xx : note de sub a jouer en mode clavier (la note est dans le nom).",
+            "  - VARIANTES_COUPURES : m = mesure, t = temps (ex. STOP_m4t3-4 = tout coupe sur les temps 3-4",
+            "    de la 4e mesure ; sansHAT_m4 = sans charleston sur toute la 4e mesure). Les SUB du meme nom",
+            "    suivent les coupures du kick : a lancer en meme temps que la batterie.",
+            "  - REFRAIN_complet : toutes les pistes (refrain 1) ; REFRAIN_sans_drums_ni_sub : pour garder vos drums.",
             "  - CHOP_xx : un temps de chaque sample, pour jouer des chops sur les pads.",
             "  - 5_STEMS : toutes les pistes commencent a 0:00 ; le master S0 est la version finale du morceau.",
             "    Les stems S1-S9 sont un rendu direct a 95 BPM : ils peuvent differer legerement du master."]
@@ -161,7 +227,7 @@ def main():
         with zipfile.ZipFile(P.parent / zname, "w", zipfile.ZIP_DEFLATED) as z:
             for p in parts:
                 pp = P / p
-                for f in ([pp] if pp.is_file() else sorted(pp.glob("*"))):
+                for f in ([pp] if pp.is_file() else sorted(pp.rglob("*.wav"))):
                     z.write(f, Path(P.name) / f.relative_to(P))
     print("\n".join(txt))
 
