@@ -410,6 +410,7 @@ def main():
             sub = bt.synth_sub([ROOT[c] for c in chords], [k for k in ks if k < 16 * nb], bpm, nb)
             if dr == "filtered4":
                 sub[:, : 3 * B] *= 0.0
+            sub = np.pad(sub, ((0, 0), (0, max(0, n - sub.shape[1]))))  # arrondi de B selon le tempo
             T["sub"][:, pos: pos + n] += bt.normalize_rms(sub, -17)[:, :n]
         # ---------------- piano electrique
         for i, c in enumerate(chords):

@@ -200,3 +200,16 @@ Reprend le morceau à 105 BPM à partir des stems sans DRE d'origine. Le sample 
 `python3 stretch_bpm.py 105 95 greenfield/95bpm <morceau.wav> [stems...]`
 
 Change le tempo sans toucher à la tonalité (rubberband). La sonie d'origine est conservée, −1 dBTP.
+
+## export_pack_95.py — pack Koala 95 BPM
+
+    python3 compose_original.py samples/ out95 --bpm 95 --skip STILLDRE
+    python3 export_pack_95.py out95 greenfield/pack95/pack_95
+
+Contenu :
+- One-shots : batterie, clap, notes de sub, accords piano/nappe, chops de samples.
+- Boucles drums complètes et séparées (kick, snare, charleston).
+- Boucles de sub et de mélodies.
+- Stems alignés à 0:00, avec le master.
+
+Le fichier LISEZMOI.txt est inclus.
