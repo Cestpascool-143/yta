@@ -194,3 +194,9 @@ compression, reverb.
 `python3 dre_replace_105.py out105_sansdre/stems greenfield/dre_derniere_version greenfield/greenfield1_morceau_105bpm_samples.mp3`
 
 Reprend le morceau à 105 BPM à partir des stems sans DRE d'origine. Le sample mi-vitesse (version propre ; crush/dirty dans le pont) est ajouté avec distorsion, cut-off, compression, reverb et sidechain. Sonie alignée sur la référence, −1 dBTP.
+
+## stretch_bpm.py — changement de tempo
+
+`python3 stretch_bpm.py 105 95 greenfield/95bpm <morceau.wav> [stems...]`
+
+Change le tempo sans toucher à la tonalité (rubberband). La sonie d'origine est conservée, −1 dBTP.
